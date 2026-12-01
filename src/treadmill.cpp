@@ -284,6 +284,19 @@ Telemetry TreadmillController::telemetry() const {
     return telemetry_;
 }
 
+CommandResult TreadmillController::set_fan_thresholds(double on_c, double off_c) {
+    std::lock_guard lock(mutex_);
+    if (!std::isfinite(on_c) || !std::isfinite(off_c) || off_c >= on_c)
+        return fail("Порог выключения вентилятора должен быть ниже порога включения");
+    return driver_->set_fan_thresholds(on_c, off_c);
+}
+
+CommandResult TreadmillController::set_temperature_stop(double limit_c) {
+    std::lock_guard lock(mutex_);
+    if (!std::isfinite(limit_c)) return fail("Некорректная температура останова");
+    return driver_->set_temperature_stop(limit_c);
+}
+
 Limits TreadmillController::limits() const {
     std::lock_guard lock(mutex_);
     return limits_;
