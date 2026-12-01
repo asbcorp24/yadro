@@ -308,8 +308,7 @@ CommandResult Plc200Driver::start() {
                 last_heartbeat_ = std::chrono::steady_clock::now();
                 return ok("ПЛК подтвердил пуск, привод в состоянии RUN");
             }
-            if (current.phase == 10 || current.result == 2 || current.result == 3 ||
-                (current.result >= 4 && current.result <= 9)) {
+            if (current.phase == 10 || current.result == 2 || current.result == 3) {
                 own_run_ = false;
                 return fail(result_message(current.result).empty()
                     ? "PLC200 отклонил пуск" : result_message(current.result));
@@ -318,8 +317,16 @@ CommandResult Plc200Driver::start() {
                 write_heartbeat();
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
+        try {
+            const auto latest = read_status();
+            last_command_sequence_ = next_sequence(latest.sequence);
+            write_command(2, 0, static_cast<std::uint16_t>(last_command_sequence_));
+        } catch (...) {
+            // PLC heartbeat timeout and the hardwired stop circuit remain the
+            // independent fallback if the command channel is no longer usable.
+        }
         own_run_ = false;
-        return fail("PLC200 не подтвердил запуск за 8 секунд; проверьте состояние привода и аппаратный останов");
+        return fail("PLC200 не подтвердил запуск за 8 секунд; отправлен STOP, проверьте аппаратный останов");
     } catch (const std::exception& e) {
         own_run_ = false;
         last_error_ = e.what();
@@ -336,7 +343,6 @@ CommandResult Plc200Driver::stop() {
         }
         last_command_sequence_ = next_sequence(status.sequence);
         write_command(2, 0, static_cast<std::uint16_t>(last_command_sequence_));
-        own_run_ = false;
         stop_requested_ = true;
         return ok("Команда STOP подтверждена Modbus; ожидается останов частотника");
     } catch (const std::exception& e) {
@@ -394,18 +400,23 @@ DriverSample Plc200Driver::sample(double) {
             sample.state = MachineState::Stopping;
         }
 
-        if (own_run_ && status.phase == 7 && status.sequence == last_command_sequence_ &&
+        if (own_run_ && (status.phase == 7 || status.phase == 8 || status.phase == 9) &&
             std::chrono::steady_clock::now() - last_heartbeat_ >= std::chrono::milliseconds(300)) {
             write_heartbeat();
         }
 
         if (own_run_ && !stop_requested_ && status.phase == 7 &&
-            status.sequence == last_command_sequence_ && target_frequency_raw_ > 0 &&
-            target_frequency_raw_ != status.setpoint_raw &&
+            status.sequence == last_command_sequence_ &&
             std::chrono::steady_clock::now() - target_changed_at_ >= std::chrono::milliseconds(250)) {
-            last_command_sequence_ = next_sequence(status.sequence);
-            write_command(3, static_cast<std::uint16_t>(target_frequency_raw_),
-                          static_cast<std::uint16_t>(last_command_sequence_));
+            if (target_frequency_raw_ == 0) {
+                last_command_sequence_ = next_sequence(status.sequence);
+                write_command(2, 0, static_cast<std::uint16_t>(last_command_sequence_));
+                stop_requested_ = true;
+            } else if (target_frequency_raw_ != status.setpoint_raw) {
+                last_command_sequence_ = next_sequence(status.sequence);
+                write_command(3, static_cast<std::uint16_t>(target_frequency_raw_),
+                              static_cast<std::uint16_t>(last_command_sequence_));
+            }
         }
     } catch (const std::exception& e) {
         close_socket();
