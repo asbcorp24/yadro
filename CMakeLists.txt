@@ -189,6 +189,12 @@ if(WIN32)
     target_link_libraries(yadro PRIVATE ws2_32)
 endif()
 
+if(MINGW)
+    # Ship the core executable without a runtime dependency on the
+    # machine's potentially stale libwinpthread/libstdc++ DLLs.
+    target_link_options(yadro PRIVATE -static)
+endif()
+
 if(MSVC)
     target_compile_options(yadro PRIVATE /EHsc /W4 /permissive-)
 else()
