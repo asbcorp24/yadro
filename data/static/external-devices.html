@@ -6,9 +6,9 @@
   else if(t.connected&&t.scanning) el.textContent='Подключён';
   else if(t.running) el.textContent='Подключение…';
   else el.textContent=t.error||'Отключён';
-  const state=await api('/api/v1/state');const t=state.telemetry;
+  const state=await api('/api/v1/state');const drive=state.telemetry;
   const plc=$('plcDeviceState');
-  if(t.driver_name==='plc200')plc.textContent=t.driver_connected?(t.driver_ready?'Подключён · готов':'Подключён · не готов'):'Нет связи';
+  if(drive.driver_name==='plc200')plc.textContent=drive.driver_connected?(drive.driver_ready?'Подключён · готов':'Подключён · не готов'):'Нет связи';
   else plc.textContent='Симулятор / не выбран';
  }catch(e){$('lidarDeviceState').textContent='Нет данных';$('plcDeviceState').textContent='Нет данных'}
  setTimeout(pollLidar,1000);
