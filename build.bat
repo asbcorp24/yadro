@@ -2,12 +2,12 @@
 setlocal EnableExtensions
 
 rem Yadro Windows build: MSYS2 UCRT64 + CMake + Ninja.
-rem Optional override: set MSYS2_ROOT=D:\\msys64
+rem Optional override: set MSYS2_ROOT=D:\msys64
 
 set "PROJECT_DIR=%~dp0"
-if "%MSYS2_ROOT%"=="" set "MSYS2_ROOT=C:\\msys64"
-set "BASH_EXE=%MSYS2_ROOT%\\usr\\bin\\bash.exe"
-set "UCRT_BIN=%MSYS2_ROOT%\\ucrt64\\bin"
+if "%MSYS2_ROOT%"=="" set "MSYS2_ROOT=C:\msys64"
+set "BASH_EXE=%MSYS2_ROOT%\usr\bin\bash.exe"
+set "UCRT_BIN=%MSYS2_ROOT%\ucrt64\bin"
 
 echo.
 echo ==========================================
@@ -34,7 +34,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-set "PATH=%UCRT_BIN%;%MSYS2_ROOT%\\usr\\bin;%PATH%"
+set "PATH=%UCRT_BIN%;%MSYS2_ROOT%\usr\bin;%PATH%"
 
 where g++.exe >nul 2>nul
 if errorlevel 1 (
@@ -73,8 +73,8 @@ if errorlevel 1 (
     exit /b 1
 )
 
-if not exist "%PROJECT_DIR%build\\yadro.exe" (
-    echo [ERROR] Build completed but build\\yadro.exe was not found.
+if not exist "%PROJECT_DIR%build\yadro.exe" (
+    echo [ERROR] Build completed but build\yadro.exe was not found.
     pause
     exit /b 1
 )
@@ -83,10 +83,10 @@ echo.
 echo ==========================================
 echo   BUILD SUCCESS
 echo ==========================================
-echo Executable: %PROJECT_DIR%build\\yadro.exe
+echo Executable: %PROJECT_DIR%build\yadro.exe
 echo Web interface: http://127.0.0.1:8080/
 echo.
-echo Run build\\yadro.exe to start in simulation mode.
+echo Run build\yadro.exe to start in simulation mode.
 echo PLC200 connection parameters can be configured in the UI.
 echo.
 pause
