@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <string>
+#include <mutex>
 #include <vector>
 
 namespace yadro {
@@ -27,6 +28,8 @@ public:
     CommandResult stop() override;
     CommandResult emergency_stop() override;
     CommandResult reset_emergency() override;
+    CommandResult set_fan_thresholds(double on_c, double off_c) override;
+    CommandResult set_temperature_stop(double limit_c) override;
     DriverSample sample(double dt_seconds) override;
 
 private:
@@ -61,8 +64,14 @@ private:
     static int next_sequence(int sequence);
     static int frequency_word_from_rpm(double rpm);
 
+    CommandResult write_temperature_settings(std::uint16_t address,
+                                              const std::vector<int>& values,
+                                              std::uint16_t ack_index,
+                                              const std::vector<int>& expected,
+                                              const std::string& label);
     std::string host_;
     int port_;
+    mutable std::mutex io_mutex_;
     double rpm_per_kmh_;
     Limits limits_{};
     std::intptr_t socket_{-1};
