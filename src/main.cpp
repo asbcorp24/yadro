@@ -1,4 +1,5 @@
 #include "treadmill.hpp"
+#include "plc200_driver.hpp"
 #include "web_server.hpp"
 
 #include <filesystem>
@@ -15,6 +16,10 @@ struct Options {
     std::filesystem::path data_dir{"data"};
     std::filesystem::path static_dir{"data/static"};
     double watchdog{5.0};
+    std::string driver{"simulation"};
+    std::string plc_host;
+    int plc_port{502};
+    double plc_rpm_per_kmh{0.0};
 };
 
 Options parse_args(int argc, char** argv) {
@@ -31,6 +36,10 @@ Options parse_args(int argc, char** argv) {
         else if (arg == "--static") options.static_dir = next();
         else if (arg == "--watchdog") options.watchdog = std::stod(next());
         else if (arg == "--no-watchdog") options.watchdog = 0.0;
+        else if (arg == "--driver") options.driver = next();
+        else if (arg == "--plc-host") options.plc_host = next();
+        else if (arg == "--plc-port") options.plc_port = std::stoi(next());
+        else if (arg == "--plc-rpm-per-kmh") options.plc_rpm_per_kmh = std::stod(next());
         else if (arg == "--help" || arg == "-h") {
             std::cout << "Yadro treadmill core\n\n"
                       << "  --bind <ip>          bind address (default 0.0.0.0)\n"
@@ -56,7 +65,12 @@ int main(int argc, char** argv) {
         yadro::Limits limits;
         limits.watchdog_seconds = options.watchdog;
 
-        auto driver = std::make_unique<yadro::SimulationDriver>();
+        std::unique_ptr<yadro::ITreadmillDriver> driver;
+        if (options.driver == "plc200") {
+            driver = std::make_unique<yadro::Plc200Driver>(options.plc_host, options.plc_port, options.plc_rpm_per_kmh);
+        } else {
+            driver = std::make_unique<yadro::SimulationDriver>();
+        }
         yadro::TreadmillController controller(std::move(driver), limits);
         yadro::WebServer server(controller, options.data_dir, options.static_dir);
 
