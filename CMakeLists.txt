@@ -99,6 +99,7 @@ endif()
 
 set(YADRO_CORE_SOURCES
     src/treadmill.cpp
+    src/plc200_driver.cpp
     src/protocols.cpp
     src/rplidar_s2e.cpp
     src/web_server.cpp
