@@ -25,7 +25,6 @@ if not exist "%BASH_EXE%" (
     exit /b 1
 )
 
-rem Install the same UCRT64 toolchain packages used by GitHub Actions.
 echo [1/3] Checking / installing build tools...
 "%BASH_EXE%" -lc "pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python"
 if errorlevel 1 (
@@ -55,29 +54,43 @@ if errorlevel 1 (
     exit /b 1
 )
 
+rem Work from the project directory and use relative CMake paths.
+rem This avoids the Windows trailing-backslash-before-quote parsing issue.
+pushd "%PROJECT_DIR%"
+if errorlevel 1 (
+    echo [ERROR] Cannot enter project directory.
+    pause
+    exit /b 1
+)
+
 echo.
 echo [2/3] Configuring Release build...
-cmake -S "%PROJECT_DIR%" -B "%PROJECT_DIR%build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DYADRO_FETCH_DEPS=ON -DYADRO_VENDOR_WEB_DEPS=ON
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DYADRO_FETCH_DEPS=ON -DYADRO_VENDOR_WEB_DEPS=ON
 if errorlevel 1 (
     echo [ERROR] CMake configuration failed.
+    popd
     pause
     exit /b 1
 )
 
 echo.
 echo [3/3] Compiling Yadro...
-cmake --build "%PROJECT_DIR%build" --parallel
+cmake --build build --parallel
 if errorlevel 1 (
     echo [ERROR] Compilation failed.
+    popd
     pause
     exit /b 1
 )
 
-if not exist "%PROJECT_DIR%build\yadro.exe" (
+if not exist "build\yadro.exe" (
     echo [ERROR] Build completed but build\yadro.exe was not found.
+    popd
     pause
     exit /b 1
 )
+
+popd
 
 echo.
 echo ==========================================
