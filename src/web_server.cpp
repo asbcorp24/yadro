@@ -278,6 +278,29 @@ void WebServer::register_routes() {
         json_response(res, 200, {{"ok", true}, {"settings", load_settings()}});
     });
 
+    server_.Post("/api/v1/drive/fan-settings", [&](const httplib::Request& req, httplib::Response& res) {
+        try {
+            const auto body = json::parse(req.body);
+            const double on_c = body.at("on_c").get<double>();
+            const double off_c = body.at("off_c").get<double>();
+            const auto result = controller_.set_fan_thresholds(on_c, off_c);
+            json_response(res, result.ok ? 200 : 400, command_json(result));
+        } catch (const std::exception& e) {
+            json_response(res, 400, {{"ok", false}, {"message", e.what()}});
+        }
+    });
+
+    server_.Post("/api/v1/drive/temperature-stop", [&](const httplib::Request& req, httplib::Response& res) {
+        try {
+            const auto body = json::parse(req.body);
+            const double limit_c = body.at("limit_c").get<double>();
+            const auto result = controller_.set_temperature_stop(limit_c);
+            json_response(res, result.ok ? 200 : 400, command_json(result));
+        } catch (const std::exception& e) {
+            json_response(res, 400, {{"ok", false}, {"message", e.what()}});
+        }
+    });
+
     server_.Get("/api/v1/lidar/status", [&](const httplib::Request&, httplib::Response& res) {
         json_response(res, 200, {
             {"ok", true},
@@ -408,7 +431,9 @@ json WebServer::telemetry_json() const {
         {"drive_current_a", t.drive_current_a}, {"drive_temperature_valid", t.drive_temperature_valid},
         {"drive_temperature_c", t.drive_temperature_c}, {"drive_fault_raw", t.drive_fault_raw},
         {"plc_phase", t.plc_phase}, {"plc_result", t.plc_result},
-        {"drive_setpoint_rpm", t.drive_setpoint_rpm}, {"drive_status_flags", t.drive_status_flags}};
+        {"drive_setpoint_rpm", t.drive_setpoint_rpm}, {"drive_status_flags", t.drive_status_flags},
+        {"fan_settings_available", t.fan_settings_available}, {"fan_on_c", t.fan_on_c}, {"fan_off_c", t.fan_off_c},
+        {"temperature_stop_available", t.temperature_stop_available}, {"temperature_stop_c", t.temperature_stop_c}};
 }
 
 json WebServer::protocol_json(const Protocol& protocol) const {
