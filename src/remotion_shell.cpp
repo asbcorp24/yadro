@@ -40,7 +40,7 @@ struct Options {
     std::string driver{"simulation"};
     std::string plc_host;
     int plc_port{502};
-    double plc_rpm_per_kmh{0.0};
+    double plc_rpm_per_kmh{71.53};
 };
 
 Options parse_args(int argc, char** argv) {
@@ -95,8 +95,6 @@ Options parse_args(int argc, char** argv) {
         throw std::runtime_error("unknown driver: " + options.driver);
     if (options.driver == "plc200" && options.plc_host.empty())
         throw std::runtime_error("--plc-host is required with --driver plc200");
-    if (options.driver == "plc200" && options.plc_rpm_per_kmh <= 0.0)
-        throw std::runtime_error("--plc-rpm-per-kmh calibration is required with --driver plc200");
     if (options.start_page.empty() || options.start_page.front() != '/') options.start_page.insert(0, "/");
     return options;
 }
