@@ -79,7 +79,15 @@ DriverSample SimulationDriver::sample(double dt_seconds) {
     }
     incline_ = approach(incline_, target_incline_, incline_step);
 
-    return {state_, speed_, incline_, direction_, {}};
+    DriverSample sample;
+    sample.state = state_;
+    sample.speed_kmh = speed_;
+    sample.incline_percent = incline_;
+    sample.direction = direction_;
+    sample.driver_name = "simulation";
+    sample.connected = true;
+    sample.ready = state_ == MachineState::Stopped;
+    return sample;
 }
 
 TreadmillController::TreadmillController(std::unique_ptr<ITreadmillDriver> driver, Limits limits)
@@ -300,6 +308,7 @@ void TreadmillController::tick(double dt_seconds) {
     telemetry_.incline_percent = sample.incline_percent;
     telemetry_.direction = sample.direction;
     telemetry_.fault = sample.fault;
+    telemetry_.driver_name = sample.driver_name;
     telemetry_.driver_connected = sample.connected;
     telemetry_.driver_ready = sample.ready;
     telemetry_.drive_output_frequency_hz = sample.output_frequency_hz;
