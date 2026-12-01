@@ -61,13 +61,17 @@
    $('pt100Now').textContent=t.drive_temperature_valid?Number(t.drive_temperature_c).toFixed(1):'—';
    $('pt100State').textContent=t.drive_temperature_valid?'Данные достоверны':'Нет данных / датчик недоступен';
    if(t.fan_settings_available){
-    if(document.activeElement!==$('fanOn'))$('fanOn').value=Number(t.fan_on_c).toFixed(1);
-    if(document.activeElement!==$('fanOff'))$('fanOff').value=Number(t.fan_off_c).toFixed(1);
-    if(!$('fanStatus').dataset.pending)say('fanStatus','Текущие уставки прочитаны из ПЛК');
+    if(t.fan_thresholds_valid){
+     if(document.activeElement!==$('fanOn'))$('fanOn').value=Number(t.fan_on_c).toFixed(1);
+     if(document.activeElement!==$('fanOff'))$('fanOff').value=Number(t.fan_off_c).toFixed(1);
+     if(!$('fanStatus').dataset.pending)say('fanStatus','Текущие уставки прочитаны из ПЛК');
+    }else if(!$('fanStatus').dataset.pending)say('fanStatus','Уставки вентилятора ещё не заданы — введите значения и сохраните');
    }else say('fanStatus','Прошивка PLC200 не предоставляет настройки вентилятора');
    if(t.temperature_stop_available){
-    if(document.activeElement!==$('tempStop'))$('tempStop').value=Number(t.temperature_stop_c).toFixed(1);
-    if(!$('tempStopStatus').dataset.pending)say('tempStopStatus','Порог прочитан из ПЛК');
+    if(t.temperature_stop_valid){
+     if(document.activeElement!==$('tempStop'))$('tempStop').value=Number(t.temperature_stop_c).toFixed(1);
+     if(!$('tempStopStatus').dataset.pending)say('tempStopStatus','Порог прочитан из ПЛК');
+    }else if(!$('tempStopStatus').dataset.pending)say('tempStopStatus','Порог останова ещё не задан — введите значение и сохраните');
    }else say('tempStopStatus','Прошивка PLC200 не предоставляет порог температурного останова');
   }catch(e){say('pt100State','Нет связи с ядром')}
  }
