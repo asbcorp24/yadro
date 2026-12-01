@@ -70,9 +70,11 @@ struct DriverSample {
     double drive_setpoint_rpm{0.0};
     int status_flags{0};
     bool fan_settings_available{false};
+    bool fan_thresholds_valid{false};
     double fan_on_c{0.0};
     double fan_off_c{0.0};
     bool temperature_stop_available{false};
+    bool temperature_stop_valid{false};
     double temperature_stop_c{0.0};
 };
 
