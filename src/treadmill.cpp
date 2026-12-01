@@ -139,10 +139,19 @@ CommandResult TreadmillController::start_free() {
     active_program_ = {};
     reset_session_locked(SessionKind::FreeRun);
     if (telemetry_.target_speed_kmh <= 0.0) telemetry_.target_speed_kmh = 1.0;
-    driver_->set_speed(telemetry_.target_speed_kmh);
-    driver_->set_incline(telemetry_.target_incline_percent);
+    if (auto r = driver_->set_speed(telemetry_.target_speed_kmh); !r.ok) {
+        telemetry_.session = SessionKind::None;
+        return r;
+    }
+    if (auto r = driver_->set_incline(telemetry_.target_incline_percent); !r.ok) {
+        telemetry_.session = SessionKind::None;
+        return r;
+    }
     auto r = driver_->start();
-    if (!r.ok) return r;
+    if (!r.ok) {
+        telemetry_.session = SessionKind::None;
+        return r;
+    }
     last_heartbeat_ = std::chrono::steady_clock::now();
     return ok("free run started");
 }
@@ -157,9 +166,17 @@ CommandResult TreadmillController::start_program(const Protocol& program, Sessio
     active_interval_ = 0;
     interval_elapsed_ = 0.0;
     reset_session_locked(kind, program.id);
-    apply_interval_locked(0);
+    if (auto applied = apply_interval_locked(0); !applied.ok) {
+        telemetry_.session = SessionKind::None;
+        telemetry_.active_program_id.clear();
+        return applied;
+    }
     auto r = driver_->start();
-    if (!r.ok) return r;
+    if (!r.ok) {
+        telemetry_.session = SessionKind::None;
+        telemetry_.active_program_id.clear();
+        return r;
+    }
     last_heartbeat_ = std::chrono::steady_clock::now();
     return ok("program started");
 }
@@ -177,26 +194,44 @@ CommandResult TreadmillController::start_heart_rate(const HeartRateProgram& prog
     reset_session_locked(SessionKind::HeartRate, "heart_rate_control");
     telemetry_.target_speed_kmh = program.min_speed_kmh;
     telemetry_.target_incline_percent = program.incline_percent;
-    driver_->set_speed(telemetry_.target_speed_kmh);
-    driver_->set_incline(telemetry_.target_incline_percent);
+    if (auto r = driver_->set_speed(telemetry_.target_speed_kmh); !r.ok) {
+        telemetry_.session = SessionKind::None;
+        return r;
+    }
+    if (auto r = driver_->set_incline(telemetry_.target_incline_percent); !r.ok) {
+        telemetry_.session = SessionKind::None;
+        return r;
+    }
     auto r = driver_->start();
-    if (!r.ok) return r;
+    if (!r.ok) {
+        telemetry_.session = SessionKind::None;
+        return r;
+    }
     last_heartbeat_ = std::chrono::steady_clock::now();
     return ok("heart-rate control started");
 }
 
 CommandResult TreadmillController::stop() {
     std::lock_guard lock(mutex_);
-    stop_locked("stopped by operator");
-    return ok();
+    const auto result = driver_->stop();
+    if (!result.ok) return result;
+    telemetry_.session = SessionKind::None;
+    telemetry_.active_program_id.clear();
+    telemetry_.interval_index = -1;
+    telemetry_.interval_remaining_seconds = 0.0;
+    telemetry_.notice = "stopped by operator";
+    return result;
 }
 
 CommandResult TreadmillController::emergency_stop() {
     std::lock_guard lock(mutex_);
-    telemetry_.session = SessionKind::None;
-    telemetry_.active_program_id.clear();
-    telemetry_.notice = "EMERGENCY STOP";
-    return driver_->emergency_stop();
+    const auto result = driver_->emergency_stop();
+    if (result.ok) {
+        telemetry_.session = SessionKind::None;
+        telemetry_.active_program_id.clear();
+        telemetry_.notice = "EMERGENCY STOP";
+    }
+    return result;
 }
 
 CommandResult TreadmillController::reset_emergency() {
@@ -311,7 +346,10 @@ void TreadmillController::tick(double dt_seconds) {
             if (active_interval_ >= active_program_.intervals.size()) {
                 stop_locked("program completed");
             } else {
-                apply_interval_locked(active_interval_);
+                if (auto applied = apply_interval_locked(active_interval_); !applied.ok) {
+                    telemetry_.fault = applied.message;
+                    stop_locked("program halted: " + applied.message);
+                }
             }
         }
     }
@@ -341,16 +379,17 @@ void TreadmillController::tick(double dt_seconds) {
     }
 }
 
-void TreadmillController::apply_interval_locked(std::size_t index) {
+CommandResult TreadmillController::apply_interval_locked(std::size_t index) {
     const auto& interval = active_program_.intervals.at(index);
     const double speed = std::clamp(interval.speed_kmh, 0.0, limits_.max_speed_kmh);
     const double incline = std::clamp(interval.incline_percent, 0.0, limits_.max_incline_percent);
-    driver_->set_speed(speed);
-    driver_->set_incline(incline);
+    if (auto result = driver_->set_speed(speed); !result.ok) return result;
+    if (auto result = driver_->set_incline(incline); !result.ok) return result;
     telemetry_.target_speed_kmh = speed;
     telemetry_.target_incline_percent = incline;
     telemetry_.interval_index = static_cast<int>(index);
     telemetry_.interval_remaining_seconds = interval.duration_seconds;
+    return ok();
 }
 
 void TreadmillController::stop_locked(const std::string& notice) {
