@@ -76,7 +76,11 @@ Options parse_args(int argc, char** argv) {
                 << "  --no-watchdog        disable control heartbeat watchdog\n"
                 << "  --server-only        run core and HTTP server without Chromium\n"
                 << "  --windowed           open normal desktop window instead of fullscreen\n"
-                << "  --start-page <path>  initial local page (default /account-select.html)\n";
+                << "  --start-page <path>  initial local page (default /account-select.html)\n"
+                << "  --driver <simulation|plc200> select motor driver\n"
+                << "  --plc-host <ip>       PLC200 Modbus TCP address\n"
+                << "  --plc-port <n>        PLC200 Modbus TCP port (default 502)\n"
+                << "  --plc-rpm-per-kmh <n> calibrated motor RPM per belt km/h\n";
             std::exit(0);
         } else if (arg.rfind("--", 0) == 0) {
             continue;
