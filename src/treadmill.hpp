@@ -56,6 +56,18 @@ struct DriverSample {
     double incline_percent{0.0};
     Direction direction{Direction::Forward};
     std::string fault;
+    bool connected{false};
+    bool ready{false};
+    double output_frequency_hz{0.0};
+    double actual_motor_rpm{0.0};
+    double current_a{0.0};
+    bool temperature_valid{false};
+    double temperature_c{0.0};
+    int drive_fault_raw{0};
+    int plc_phase{-1};
+    int plc_result{0};
+    double drive_setpoint_rpm{0.0};
+    int status_flags{0};
 };
 
 struct Telemetry {
@@ -77,6 +89,18 @@ struct Telemetry {
     std::string active_program_id;
     std::string fault;
     std::string notice;
+    bool driver_connected{false};
+    bool driver_ready{false};
+    double drive_output_frequency_hz{0.0};
+    double drive_actual_motor_rpm{0.0};
+    double drive_current_a{0.0};
+    bool drive_temperature_valid{false};
+    double drive_temperature_c{0.0};
+    int drive_fault_raw{0};
+    int plc_phase{-1};
+    int plc_result{0};
+    double drive_setpoint_rpm{0.0};
+    int drive_status_flags{0};
 };
 
 struct CommandResult {
