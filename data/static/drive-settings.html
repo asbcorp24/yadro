@@ -63,27 +63,27 @@
    if(t.fan_settings_available){
     if(document.activeElement!==$('fanOn'))$('fanOn').value=Number(t.fan_on_c).toFixed(1);
     if(document.activeElement!==$('fanOff'))$('fanOff').value=Number(t.fan_off_c).toFixed(1);
-    if(!$('fanStatus').dataset.edited)say('fanStatus','Текущие уставки прочитаны из ПЛК');
+    if(!$('fanStatus').dataset.pending)say('fanStatus','Текущие уставки прочитаны из ПЛК');
    }else say('fanStatus','Прошивка PLC200 не предоставляет настройки вентилятора');
    if(t.temperature_stop_available){
     if(document.activeElement!==$('tempStop'))$('tempStop').value=Number(t.temperature_stop_c).toFixed(1);
-    if(!$('tempStopStatus').dataset.edited)say('tempStopStatus','Порог прочитан из ПЛК');
+    if(!$('tempStopStatus').dataset.pending)say('tempStopStatus','Порог прочитан из ПЛК');
    }else say('tempStopStatus','Прошивка PLC200 не предоставляет порог температурного останова');
   }catch(e){say('pt100State','Нет связи с ядром')}
  }
  $('saveFan').onclick=async()=>{
   const on=Number($('fanOn').value),off=Number($('fanOff').value);
   if(!Number.isFinite(on)||!Number.isFinite(off)||off>=on||off< -200||on>850){say('fanStatus','Выключение должно быть ниже включения');return}
-  say('fanStatus','Запись и ожидание подтверждения ПЛК…');
+  $('fanStatus').dataset.pending='1';say('fanStatus','Запись и ожидание подтверждения ПЛК…');
   try{const r=await api('/api/v1/drive/fan-settings','POST',{on_c:on,off_c:off});say('fanStatus',r.message||'Уставки сохранены');}
-  catch(e){say('fanStatus',e.message)}
+  catch(e){say('fanStatus',e.message)}finally{$('fanStatus').dataset.pending='';}
  };
  $('saveTempStop').onclick=async()=>{
   const limit=Number($('tempStop').value);
   if(!Number.isFinite(limit)||limit< -200||limit>850){say('tempStopStatus','Введите порог температуры');return}
-  say('tempStopStatus','Запись и ожидание подтверждения ПЛК…');
+  $('tempStopStatus').dataset.pending='1';say('tempStopStatus','Запись и ожидание подтверждения ПЛК…');
   try{const r=await api('/api/v1/drive/temperature-stop','POST',{limit_c:limit});say('tempStopStatus',r.message||'Порог сохранён');}
-  catch(e){say('tempStopStatus',e.message)}
+  catch(e){say('tempStopStatus',e.message)}finally{$('tempStopStatus').dataset.pending='';}
  };
  await refresh();setInterval(refresh,1000);
 })();
