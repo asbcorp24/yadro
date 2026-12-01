@@ -237,7 +237,7 @@ CommandResult TreadmillController::emergency_stop() {
     if (result.ok) {
         telemetry_.session = SessionKind::None;
         telemetry_.active_program_id.clear();
-        telemetry_.notice = "EMERGENCY STOP";
+        telemetry_.notice = result.message.empty() ? "EMERGENCY STOP" : result.message;
     }
     return result;
 }
