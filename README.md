@@ -500,6 +500,49 @@ POST /api/v1/settings       секция lidar
 - SLAMTEC RoboStudio.
 
 
+## PLC200 Modbus TCP — управление приводом дорожки
+
+Добавлен `Plc200Driver`, реализующий протокол из `drive_panel.py` + `modbus_drive.py`:
+
+- Unit ID: `0xFF`, TCP port по умолчанию `502`;
+- чтение Input Registers функцией FC04 с адреса 0;
+- сигнатура `0xD052`, рабочий протокол `LIVE_PROTOCOL=2`;
+- heartbeat: FC06, Holding Register 5;
+- команды: FC16, Holding Registers 0..4, operation 1=start, 2=stop, 3=speed update;
+- перед пуском проверяются разрешение PLC, свежесть обратной связи, отсутствие аварии и нулевые обороты;
+- пуск считается успешным только после подтверждения PLC: phase 7 и совпадение sequence;
+- при потере TCP драйвер переходит в fault и прекращает heartbeat, чтобы сработал watchdog ПЛК.
+
+**Важно:** `motor_client.py` содержит другой демонстрационный регистровый контракт (HR[0..4], HR[100..116]) и не совпадает с рабочим протоколом панели. Он не используется в этом драйвере.
+
+### Калибровка скорости
+
+Yadro хранит скорость полотна в км/ч, а пульт задаёт частоту по оборотам двигателя. Поэтому для аппаратного режима обязателен параметр `--plc-rpm-per-kmh` — измеренное количество оборотов двигателя на 1 км/ч полотна. Не подставляйте значение наугад: оно зависит от диаметра приводного ролика и передаточного отношения.
+
+`rpm_per_kmh = 1000 × gear_ratio / (60 × π × roller_diameter_m)`
+
+### Запуск ядра с PLC200
+
+```bash
+./build/yadro --driver plc200 --plc-host 192.168.0.10 --plc-port 502 --plc-rpm-per-kmh 75
+```
+
+Число `75` — только пример синтаксиса, а не калибровка вашей дорожки.
+
+Для REMOTION используются те же параметры:
+```text
+remotion.exe --driver plc200 --plc-host 192.168.0.10 --plc-port 502 --plc-rpm-per-kmh <измеренное_значение>
+```
+
+В `GET /api/v1/state` доступны `driver_connected`, `driver_ready`, `drive_output_frequency_hz`, `drive_actual_motor_rpm`, `drive_current_a`, `drive_temperature_valid`, `drive_temperature_c`, `drive_fault_raw`, `plc_phase`, `plc_result` и `drive_setpoint_rpm`.
+
+### Ограничения текущего адаптера
+
+- Протокол из предоставленной панели не содержит команды уклона или реверса: драйвер отклоняет такие запросы.
+- Программный STOP не заменяет аппаратную цепь E-STOP.
+- Запись порогов вентилятора и температурного останова из веб-интерфейса пока не перенесена; телеметрия этих значений считывается.
+- Перед первым пуском нужно проверить коэффициент скорости и пределы полотна на стенде без человека.
+
 ## Linux
 
 ```bash
@@ -512,7 +555,8 @@ cmake --build build
 
 ```text
 src/
-  treadmill.*         state machine, safety, session engine, hardware abstraction\n  plc200_driver.*     PLC200 Modbus TCP drive adapter
+  treadmill.*         state machine, safety, session engine, hardware abstraction
+  plc200_driver.*     PLC200 Modbus TCP drive adapter\n  plc200_driver.*     PLC200 Modbus TCP drive adapter
   protocols.*         verified standard protocols
   web_server.*        REST + static files
   rplidar_s2e.*       RPLIDAR S2E Ethernet/UDP, стопы, шаг и зона безопасности
