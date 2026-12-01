@@ -56,6 +56,7 @@ struct DriverSample {
     double incline_percent{0.0};
     Direction direction{Direction::Forward};
     std::string fault;
+    std::string driver_name{"unknown"};
     bool connected{false};
     bool ready{false};
     double output_frequency_hz{0.0};
@@ -89,6 +90,7 @@ struct Telemetry {
     std::string active_program_id;
     std::string fault;
     std::string notice;
+    std::string driver_name{"unknown"};
     bool driver_connected{false};
     bool driver_ready{false};
     double drive_output_frequency_hz{0.0};
