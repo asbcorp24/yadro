@@ -47,13 +47,24 @@ Options parse_args(int argc, char** argv) {
                       << "  --data <dir>         writable data directory (default data)\n"
                       << "  --static <dir>       static web directory (default data/static)\n"
                       << "  --watchdog <sec>     stop belt when UI heartbeat disappears\n"
-                      << "  --no-watchdog        disable control heartbeat watchdog\n";
+                      << "  --no-watchdog        disable control heartbeat watchdog\n"
+                      << "  --driver <simulation|plc200> select motor driver (default simulation)\n"
+                      << "  --plc-host <ip>       PLC200 Modbus TCP address\n"
+                      << "  --plc-port <n>        PLC200 Modbus TCP port (default 502)\n"
+                      << "  --plc-rpm-per-kmh <n> calibrated motor RPM per belt km/h (required for plc200)\n";
             std::exit(0);
         } else {
             throw std::runtime_error("unknown option: " + arg);
         }
     }
     if (options.port <= 0 || options.port > 65535) throw std::runtime_error("invalid port");
+    if (options.plc_port <= 0 || options.plc_port > 65535) throw std::runtime_error("invalid PLC port");
+    if (options.driver != "simulation" && options.driver != "plc200")
+        throw std::runtime_error("unknown driver: " + options.driver);
+    if (options.driver == "plc200" && options.plc_host.empty())
+        throw std::runtime_error("--plc-host is required with --driver plc200");
+    if (options.driver == "plc200" && options.plc_rpm_per_kmh <= 0.0)
+        throw std::runtime_error("--plc-rpm-per-kmh calibration is required with --driver plc200");
     return options;
 }
 
@@ -75,7 +86,7 @@ int main(int argc, char** argv) {
         yadro::WebServer server(controller, options.data_dir, options.static_dir);
 
         std::cout << "Yadro 0.1.0\n"
-                  << "Driver: SimulationDriver\n"
+                  << "Driver: " << (options.driver == "plc200" ? "PLC200 Modbus TCP" : "SimulationDriver") << "\n"
                   << "Web UI: http://" << (options.bind == "0.0.0.0" ? "127.0.0.1" : options.bind)
                   << ':' << options.port << "/\n"
                   << "Listening on " << options.bind << ':' << options.port << "\n";
