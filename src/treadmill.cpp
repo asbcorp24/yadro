@@ -334,6 +334,11 @@ void TreadmillController::tick(double dt_seconds) {
     telemetry_.plc_result = sample.plc_result;
     telemetry_.drive_setpoint_rpm = sample.drive_setpoint_rpm;
     telemetry_.drive_status_flags = sample.status_flags;
+    telemetry_.fan_settings_available = sample.fan_settings_available;
+    telemetry_.fan_on_c = sample.fan_on_c;
+    telemetry_.fan_off_c = sample.fan_off_c;
+    telemetry_.temperature_stop_available = sample.temperature_stop_available;
+    telemetry_.temperature_stop_c = sample.temperature_stop_c;
 
     const bool session_active = telemetry_.session != SessionKind::None;
     if (sample.state == MachineState::Fault && session_active) {
