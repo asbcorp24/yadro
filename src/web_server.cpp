@@ -101,7 +101,7 @@ void WebServer::stop() {
 
 void WebServer::register_routes() {
     server_.Get("/api/v1/health", [&](const httplib::Request&, httplib::Response& res) {
-        json_response(res, 200, {{"ok", true}, {"service", "yadro"}, {"version", "0.2.0"}, {"driver", "simulation"}});
+        json_response(res, 200, {{"ok", true}, {"service", "yadro"}, {"version", "0.2.0"}, {"driver", controller_.telemetry().driver_name}});
     });
 
     server_.Get("/api/v1/state", [&](const httplib::Request&, httplib::Response& res) {
@@ -403,7 +403,7 @@ json WebServer::telemetry_json() const {
         {"elapsed_seconds", t.elapsed_seconds}, {"energy_kcal_estimate", t.energy_kcal_estimate}, {"mechanical_power_w_estimate", t.mechanical_power_w_estimate},
         {"heart_rate_bpm", t.heart_rate_bpm}, {"max_heart_rate_bpm", t.max_heart_rate_bpm}, {"interval_index", t.interval_index},
         {"interval_remaining_seconds", t.interval_remaining_seconds}, {"active_program_id", t.active_program_id}, {"fault", t.fault}, {"notice", t.notice},
-        {"driver_connected", t.driver_connected}, {"driver_ready", t.driver_ready},
+        {"driver_name", t.driver_name}, {"driver_connected", t.driver_connected}, {"driver_ready", t.driver_ready},
         {"drive_output_frequency_hz", t.drive_output_frequency_hz}, {"drive_actual_motor_rpm", t.drive_actual_motor_rpm},
         {"drive_current_a", t.drive_current_a}, {"drive_temperature_valid", t.drive_temperature_valid},
         {"drive_temperature_c", t.drive_temperature_c}, {"drive_fault_raw", t.drive_fault_raw},
