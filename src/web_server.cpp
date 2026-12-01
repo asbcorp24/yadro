@@ -101,7 +101,7 @@ void WebServer::stop() {
 
 void WebServer::register_routes() {
     server_.Get("/api/v1/health", [&](const httplib::Request&, httplib::Response& res) {
-        json_response(res, 200, {{"ok", true}, {"service", "yadro"}, {"version", "0.2.0"}, {"driver", "simulation"}});
+        json_response(res, 200, {{"ok", true}, {"service", "yadro"}, {"version", "0.2.0"}, {"driver", controller_.telemetry().driver_name}});
     });
 
     server_.Get("/api/v1/state", [&](const httplib::Request&, httplib::Response& res) {
@@ -278,6 +278,29 @@ void WebServer::register_routes() {
         json_response(res, 200, {{"ok", true}, {"settings", load_settings()}});
     });
 
+    server_.Post("/api/v1/drive/fan-settings", [&](const httplib::Request& req, httplib::Response& res) {
+        try {
+            const auto body = json::parse(req.body);
+            const double on_c = body.at("on_c").get<double>();
+            const double off_c = body.at("off_c").get<double>();
+            const auto result = controller_.set_fan_thresholds(on_c, off_c);
+            json_response(res, result.ok ? 200 : 400, command_json(result));
+        } catch (const std::exception& e) {
+            json_response(res, 400, {{"ok", false}, {"message", e.what()}});
+        }
+    });
+
+    server_.Post("/api/v1/drive/temperature-stop", [&](const httplib::Request& req, httplib::Response& res) {
+        try {
+            const auto body = json::parse(req.body);
+            const double limit_c = body.at("limit_c").get<double>();
+            const auto result = controller_.set_temperature_stop(limit_c);
+            json_response(res, result.ok ? 200 : 400, command_json(result));
+        } catch (const std::exception& e) {
+            json_response(res, 400, {{"ok", false}, {"message", e.what()}});
+        }
+    });
+
     server_.Get("/api/v1/lidar/status", [&](const httplib::Request&, httplib::Response& res) {
         json_response(res, 200, {
             {"ok", true},
@@ -402,7 +425,17 @@ json WebServer::telemetry_json() const {
         {"raw_incline_percent", t.incline_percent}, {"target_incline_percent", t.target_incline_percent}, {"distance_km", t.distance_km},
         {"elapsed_seconds", t.elapsed_seconds}, {"energy_kcal_estimate", t.energy_kcal_estimate}, {"mechanical_power_w_estimate", t.mechanical_power_w_estimate},
         {"heart_rate_bpm", t.heart_rate_bpm}, {"max_heart_rate_bpm", t.max_heart_rate_bpm}, {"interval_index", t.interval_index},
-        {"interval_remaining_seconds", t.interval_remaining_seconds}, {"active_program_id", t.active_program_id}, {"fault", t.fault}, {"notice", t.notice}};
+        {"interval_remaining_seconds", t.interval_remaining_seconds}, {"active_program_id", t.active_program_id}, {"fault", t.fault}, {"notice", t.notice},
+        {"driver_name", t.driver_name}, {"driver_connected", t.driver_connected}, {"driver_ready", t.driver_ready},
+        {"drive_output_frequency_hz", t.drive_output_frequency_hz}, {"drive_actual_motor_rpm", t.drive_actual_motor_rpm},
+        {"drive_current_a", t.drive_current_a}, {"drive_temperature_valid", t.drive_temperature_valid},
+        {"drive_temperature_c", t.drive_temperature_c}, {"drive_fault_raw", t.drive_fault_raw},
+        {"plc_phase", t.plc_phase}, {"plc_result", t.plc_result},
+        {"drive_setpoint_rpm", t.drive_setpoint_rpm}, {"drive_status_flags", t.drive_status_flags},
+        {"fan_settings_available", t.fan_settings_available}, {"fan_thresholds_valid", t.fan_thresholds_valid},
+        {"fan_on_c", t.fan_on_c}, {"fan_off_c", t.fan_off_c},
+        {"temperature_stop_available", t.temperature_stop_available}, {"temperature_stop_valid", t.temperature_stop_valid},
+        {"temperature_stop_c", t.temperature_stop_c}};
 }
 
 json WebServer::protocol_json(const Protocol& protocol) const {
@@ -450,7 +483,7 @@ std::vector<Protocol> WebServer::load_profiles() const { return load_protocol_fi
 std::vector<Protocol> WebServer::load_user_protocols() const { return load_protocol_file(user_protocols_file_); }
 
 json WebServer::default_settings() const {
-    return {{"active_patient_id", ""}, {"limits", {{"max_speed_kmh", 20.0}, {"max_incline_percent", 25.0}, {"watchdog_seconds", 5.0}}},
+    return {{"active_patient_id", ""}, {"hardware", {{"plc200", {{"enabled", false}, {"host", "192.168.0.10"}, {"port", 502}, {"rpm_per_kmh", 71.53}}}}}, {"limits", {{"max_speed_kmh", 20.0}, {"max_incline_percent", 25.0}, {"watchdog_seconds", 5.0}}},
         {"motion", {{"acceleration_times_seconds", json::array({64.0,48.0,32.0,16.0,12.0,8.0,4.0})}, {"braking_times_seconds", json::array({64.0,48.0,32.0,16.0,12.0,8.0,4.0})}, {"acceleration_level", 4}, {"braking_level", 4}}},
         {"calibration", {{"incline_zero_offset_percent", 0.0}}}, {"units", {{"distance", "km"}, {"speed", "kmh"}, {"angle", "percent"}, {"energy", "kcal"}, {"power", "kw"}, {"aerobic", "ml_min_kg"}}},
         {"ui", {{"font_scale", 1.0}, {"high_contrast", false}, {"compact", false}}}, {"security", {{"pin_required", false}, {"operator_pin_sha256", ""}}},

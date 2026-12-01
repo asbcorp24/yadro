@@ -56,6 +56,26 @@ struct DriverSample {
     double incline_percent{0.0};
     Direction direction{Direction::Forward};
     std::string fault;
+    std::string driver_name{"unknown"};
+    bool connected{false};
+    bool ready{false};
+    double output_frequency_hz{0.0};
+    double actual_motor_rpm{0.0};
+    double current_a{0.0};
+    bool temperature_valid{false};
+    double temperature_c{0.0};
+    int drive_fault_raw{0};
+    int plc_phase{-1};
+    int plc_result{0};
+    double drive_setpoint_rpm{0.0};
+    int status_flags{0};
+    bool fan_settings_available{false};
+    bool fan_thresholds_valid{false};
+    double fan_on_c{0.0};
+    double fan_off_c{0.0};
+    bool temperature_stop_available{false};
+    bool temperature_stop_valid{false};
+    double temperature_stop_c{0.0};
 };
 
 struct Telemetry {
@@ -77,6 +97,26 @@ struct Telemetry {
     std::string active_program_id;
     std::string fault;
     std::string notice;
+    std::string driver_name{"unknown"};
+    bool driver_connected{false};
+    bool driver_ready{false};
+    double drive_output_frequency_hz{0.0};
+    double drive_actual_motor_rpm{0.0};
+    double drive_current_a{0.0};
+    bool drive_temperature_valid{false};
+    double drive_temperature_c{0.0};
+    int drive_fault_raw{0};
+    int plc_phase{-1};
+    int plc_result{0};
+    double drive_setpoint_rpm{0.0};
+    int drive_status_flags{0};
+    bool fan_settings_available{false};
+    bool fan_thresholds_valid{false};
+    double fan_on_c{0.0};
+    double fan_off_c{0.0};
+    bool temperature_stop_available{false};
+    bool temperature_stop_valid{false};
+    double temperature_stop_c{0.0};
 };
 
 struct CommandResult {
@@ -95,6 +135,12 @@ public:
     virtual CommandResult stop() = 0;
     virtual CommandResult emergency_stop() = 0;
     virtual CommandResult reset_emergency() = 0;
+    virtual CommandResult set_fan_thresholds(double on_c, double off_c) {
+        return {false, "Настройки вентилятора не поддерживаются этим драйвером"};
+    }
+    virtual CommandResult set_temperature_stop(double limit_c) {
+        return {false, "Температурная защита не поддерживается этим драйвером"};
+    }
     virtual DriverSample sample(double dt_seconds) = 0;
 };
 
@@ -139,6 +185,8 @@ public:
     void heartbeat();
     void set_heart_rate(int bpm);
     CommandResult update_limits(const Limits& limits);
+    CommandResult set_fan_thresholds(double on_c, double off_c);
+    CommandResult set_temperature_stop(double limit_c);
 
     [[nodiscard]] Telemetry telemetry() const;
     [[nodiscard]] Limits limits() const;
@@ -146,7 +194,7 @@ public:
 private:
     void worker_loop();
     void tick(double dt_seconds);
-    void apply_interval_locked(std::size_t index);
+    CommandResult apply_interval_locked(std::size_t index);
     void stop_locked(const std::string& notice = {});
     void reset_session_locked(SessionKind kind, const std::string& program_id = {});
 

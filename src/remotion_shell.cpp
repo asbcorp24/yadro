@@ -1,4 +1,5 @@
 #include "treadmill.hpp"
+#include "plc200_driver.hpp"
 #include "web_server.hpp"
 
 #include "include/cef_app.h"
@@ -36,6 +37,10 @@ struct Options {
     bool server_only{false};
     bool windowed{false};
     std::string start_page{"/account-select.html"};
+    std::string driver{"simulation"};
+    std::string plc_host;
+    int plc_port{502};
+    double plc_rpm_per_kmh{71.53};
 };
 
 Options parse_args(int argc, char** argv) {
@@ -56,6 +61,10 @@ Options parse_args(int argc, char** argv) {
         else if (arg == "--server-only") options.server_only = true;
         else if (arg == "--windowed") options.windowed = true;
         else if (arg == "--start-page") options.start_page = next();
+        else if (arg == "--driver") options.driver = next();
+        else if (arg == "--plc-host") options.plc_host = next();
+        else if (arg == "--plc-port") options.plc_port = std::stoi(next());
+        else if (arg == "--plc-rpm-per-kmh") options.plc_rpm_per_kmh = std::stod(next());
         else if (arg == "--help" || arg == "-h") {
             std::cout
                 << "REMOTION desktop shell (CEF + cpp-httplib)\n\n"
@@ -67,7 +76,11 @@ Options parse_args(int argc, char** argv) {
                 << "  --no-watchdog        disable control heartbeat watchdog\n"
                 << "  --server-only        run core and HTTP server without Chromium\n"
                 << "  --windowed           open normal desktop window instead of fullscreen\n"
-                << "  --start-page <path>  initial local page (default /account-select.html)\n";
+                << "  --start-page <path>  initial local page (default /account-select.html)\n"
+                << "  --driver <simulation|plc200> select motor driver\n"
+                << "  --plc-host <ip>       PLC200 Modbus TCP address\n"
+                << "  --plc-port <n>        PLC200 Modbus TCP port (default 502)\n"
+                << "  --plc-rpm-per-kmh <n> calibrated motor RPM per belt km/h\n";
             std::exit(0);
         } else if (arg.rfind("--", 0) == 0) {
             continue;
@@ -77,6 +90,11 @@ Options parse_args(int argc, char** argv) {
     }
 
     if (options.port <= 0 || options.port > 65535) throw std::runtime_error("invalid port");
+    if (options.plc_port <= 0 || options.plc_port > 65535) throw std::runtime_error("invalid PLC port");
+    if (options.driver != "simulation" && options.driver != "plc200")
+        throw std::runtime_error("unknown driver: " + options.driver);
+    if (options.driver == "plc200" && options.plc_host.empty())
+        throw std::runtime_error("--plc-host is required with --driver plc200");
     if (options.start_page.empty() || options.start_page.front() != '/') options.start_page.insert(0, "/");
     return options;
 }
@@ -302,12 +320,18 @@ int main(int argc, char** argv) {
 
         yadro::Limits limits;
         limits.watchdog_seconds = options.watchdog;
-        auto driver = std::make_unique<yadro::SimulationDriver>();
+        std::unique_ptr<yadro::ITreadmillDriver> driver;
+        if (options.driver == "plc200") {
+            driver = std::make_unique<yadro::Plc200Driver>(
+                options.plc_host, options.plc_port, options.plc_rpm_per_kmh);
+        } else {
+            driver = std::make_unique<yadro::SimulationDriver>();
+        }
         yadro::TreadmillController controller(std::move(driver), limits);
         yadro::WebServer server(controller, options.data_dir, options.static_dir);
 
         std::cout << "REMOTION / Yadro CEF shell\n"
-                  << "Driver: SimulationDriver\n"
+                  << "Driver: " << (options.driver == "plc200" ? "PLC200 Modbus TCP" : "SimulationDriver") << "\n"
                   << "Web UI: " << local_url(options) << "\n"
                   << "Listening on " << options.bind << ':' << options.port << "\n";
 
