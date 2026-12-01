@@ -346,6 +346,7 @@ CommandResult Plc200Driver::stop() {
         stop_requested_ = true;
         return ok("Команда STOP подтверждена Modbus; ожидается останов частотника");
     } catch (const std::exception& e) {
+        own_run_ = false; // Stop refreshing PLC heartbeat; its watchdog is the fallback.
         last_error_ = e.what();
         return fail("Не удалось передать STOP в PLC200: " + last_error_ +
                     ". При движении используйте аппаратный останов.");
@@ -353,7 +354,9 @@ CommandResult Plc200Driver::stop() {
 }
 
 CommandResult Plc200Driver::emergency_stop() {
-    return fail("Аварийный останов должен выполняться аппаратной цепью безопасности; программная команда STOP не является E-STOP");
+    const auto stop_result = stop();
+    if (!stop_result.ok) return stop_result;
+    return fail("Передан штатный STOP. Это НЕ аварийный останов: при опасности нажмите физическую кнопку E-STOP.");
 }
 
 CommandResult Plc200Driver::reset_emergency() {
@@ -386,7 +389,11 @@ DriverSample Plc200Driver::sample(double) {
         sample.speed_kmh = rpm / rpm_per_kmh_;
         if (status.fault != 0 || status.phase == 10) {
             sample.state = MachineState::Fault;
-            sample.fault = "PLC200 fault " + std::to_string(status.fault);
+            sample.fault = status.fault != 0
+                ? "Авария частотника, код " + std::to_string(status.fault)
+                : (result_message(status.result).empty()
+                    ? "PLC200 находится в аварийном состоянии"
+                    : result_message(status.result));
         } else if (status.phase == 7) {
             sample.state = MachineState::Running;
         } else if (status.phase == 8 || status.phase == 9) {
