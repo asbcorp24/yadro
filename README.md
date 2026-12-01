@@ -15,7 +15,7 @@
 - Все web-страницы и ресурсы находятся в `data/static/`.
 - Опциональный `remotion.exe`: встроенный CEF/Chromium shell, который запускает то же C++ ядро и открывает локальный web-пульт как полноэкранное desktop-приложение.
 
-> **Безопасность:** сейчас используется только симулятор. Не подключайте силовую часть дорожки к этому ПО, пока не будет реализован и испытан драйвер реального контроллера, физический аварийный стоп, аппаратный watchdog, концевики/датчики скорости и процедура верификации.
+> **Безопасность:** добавлен драйвер PLC200 Modbus TCP, но его нельзя считать допущенным к клинической эксплуатации до калибровки передачи RPM↔км/ч, проверки реальной версии PLC-программы, аппаратной цепи E-STOP, независимого watchdog и испытаний без пациента. Программный STOP не является аварийным остановом.
 
 ## Сборка Windows через MSYS2 UCRT64 — ядро без CEF
 
@@ -512,7 +512,7 @@ cmake --build build
 
 ```text
 src/
-  treadmill.*         state machine, safety, session engine, hardware abstraction
+  treadmill.*         state machine, safety, session engine, hardware abstraction\n  plc200_driver.*     PLC200 Modbus TCP drive adapter
   protocols.*         verified standard protocols
   web_server.*        REST + static files
   rplidar_s2e.*       RPLIDAR S2E Ethernet/UDP, стопы, шаг и зона безопасности
