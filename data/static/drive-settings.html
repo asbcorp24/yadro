@@ -50,7 +50,7 @@
  }catch(e){say('connectionStatus',e.message)}
  $('saveConnection').onclick=async()=>{
   const host=$('plcHost').value.trim(),port=Number($('plcPort').value),ratio=Number($('rpmPerKmh').value);
-  if(!/^([0-9]{1,3}\\.){3}[0-9]{1,3}$/.test(host)||host.split('.').some(x=>Number(x)>255)){say('connectionStatus','Введите корректный IPv4 адрес');return}
+  if(!/^([0-9]{1,3}\.){3}[0-9]{1,3}$/.test(host)||host.split('.').some(x=>Number(x)>255)){say('connectionStatus','Введите корректный IPv4 адрес');return}
   if(!Number.isInteger(port)||port<1||port>65535||!Number.isFinite(ratio)||ratio<=0||ratio>1500){say('connectionStatus','Проверьте порт и коэффициент скорости');return}
   try{await api('/api/v1/settings','POST',{hardware:{plc200:{enabled:$('plcEnabled').checked,host,port,rpm_per_kmh:ratio}}});say('connectionStatus','Сохранено. Для применения IP/порта перезапустите Yadro.')}
   catch(e){say('connectionStatus',e.message)}
@@ -73,14 +73,14 @@
  }
  $('saveFan').onclick=async()=>{
   const on=Number($('fanOn').value),off=Number($('fanOff').value);
-  if(!Number.isFinite(on)||!Number.isFinite(off)||off>=on){say('fanStatus','Выключение должно быть ниже включения');return}
+  if(!Number.isFinite(on)||!Number.isFinite(off)||off>=on||off< -200||on>850){say('fanStatus','Выключение должно быть ниже включения');return}
   say('fanStatus','Запись и ожидание подтверждения ПЛК…');
   try{const r=await api('/api/v1/drive/fan-settings','POST',{on_c:on,off_c:off});say('fanStatus',r.message||'Уставки сохранены');}
   catch(e){say('fanStatus',e.message)}
  };
  $('saveTempStop').onclick=async()=>{
   const limit=Number($('tempStop').value);
-  if(!Number.isFinite(limit)){say('tempStopStatus','Введите порог температуры');return}
+  if(!Number.isFinite(limit)||limit< -200||limit>850){say('tempStopStatus','Введите порог температуры');return}
   say('tempStopStatus','Запись и ожидание подтверждения ПЛК…');
   try{const r=await api('/api/v1/drive/temperature-stop','POST',{limit_c:limit});say('tempStopStatus',r.message||'Порог сохранён');}
   catch(e){say('tempStopStatus',e.message)}
