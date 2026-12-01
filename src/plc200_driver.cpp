@@ -284,6 +284,7 @@ CommandResult Plc200Driver::set_direction(Direction direction) {
 }
 
 CommandResult Plc200Driver::start() {
+    std::lock_guard<std::mutex> io_lock(io_mutex_);
     try {
         const auto status = read_status();
         if (status.protocol != 2 || (status.flags & 0x0b) != 0x0b ||
@@ -335,6 +336,7 @@ CommandResult Plc200Driver::start() {
 }
 
 CommandResult Plc200Driver::stop() {
+    std::lock_guard<std::mutex> io_lock(io_mutex_);
     try {
         const auto status = read_status();
         if (status.phase == 0 && status.frequency_raw == 0 && status.rpm == 0) {
@@ -363,7 +365,73 @@ CommandResult Plc200Driver::reset_emergency() {
     return fail("Сброс аппаратного аварийного останова выполняется на оборудовании после проверки причины");
 }
 
+CommandResult Plc200Driver::write_temperature_settings(
+    std::uint16_t address, const std::vector<int>& values, std::uint16_t ack_index,
+    const std::vector<int>& expected, const std::string& label) {
+    try {
+        const auto initial = read_input_registers(0, 20);
+        if (initial[0] != 0xd052 || initial[1] != 2)
+            return fail("Для настройки температуры требуется PLC200 protocol v2");
+        const int flags = initial[10];
+        if ((address == 6 && !(flags & 0x40)) || (address == 10 && !(flags & 0x80)))
+            return fail("Эта настройка не поддерживается текущей программой ПЛК. Обновите проект PLC200.");
+        if (initial[2] != 0 || initial[5] != 0 || initial[6] != 0)
+            return fail("Температурные уставки разрешено менять только при полностью остановленном полотне");
+
+        const auto sequence = static_cast<std::uint16_t>(next_sequence(initial[ack_index]));
+        std::vector<std::uint8_t> data;
+        put_u16(data, address);
+        put_u16(data, static_cast<std::uint16_t>(values.size() + 2));
+        data.push_back(static_cast<std::uint8_t>((values.size() + 2) * 2));
+        for (const int value : values) put_u16(data, static_cast<std::uint16_t>(value));
+        put_u16(data, sequence);
+        put_u16(data, static_cast<std::uint16_t>(sequence ^ 0xffff));
+        const auto response = exchange(16, data);
+        if (response.size() != 4 || get_u16(response.data()) != address ||
+            get_u16(response.data() + 2) != values.size() + 2)
+            return fail("ПЛК не подтвердил запись " + label);
+
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (std::chrono::steady_clock::now() < deadline) {
+            const auto current = read_input_registers(0, 20);
+            if (current[ack_index] == sequence) {
+                const bool accepted = current[ack_index + 1] == 1 &&
+                    std::equal(expected.begin(), expected.end(),
+                        current.begin() + (address == 6 ? 14 : 18),
+                        [](int a, std::uint16_t b) { return a == signed_word(b); });
+                return accepted ? ok(label + ": сохранено и подтверждено ПЛК")
+                                : fail(label + ": ПЛК отклонил уставку");
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+        return fail(label + ": ПЛК не подтвердил сохранение за 2 секунды");
+    } catch (const std::exception& e) {
+        close_socket();
+        last_error_ = e.what();
+        return fail(label + ": " + last_error_);
+    }
+}
+
+CommandResult Plc200Driver::set_fan_thresholds(double on_c, double off_c) {
+    if (!std::isfinite(on_c) || !std::isfinite(off_c) ||
+        off_c >= on_c || off_c < -200.0 || on_c > 850.0)
+        return fail("Порог выключения должен быть ниже порога включения; допустимо от −200 до 850 °C");
+    std::lock_guard<std::mutex> io_lock(io_mutex_);
+    const int on = static_cast<int>(std::lround(on_c * 10.0));
+    const int off = static_cast<int>(std::lround(off_c * 10.0));
+    return write_temperature_settings(6, {on, off}, 12, {on, off}, "Уставки вентилятора");
+}
+
+CommandResult Plc200Driver::set_temperature_stop(double limit_c) {
+    if (!std::isfinite(limit_c) || limit_c < -200.0 || limit_c > 850.0)
+        return fail("Порог останова должен быть от −200 до 850 °C");
+    std::lock_guard<std::mutex> io_lock(io_mutex_);
+    const int limit = static_cast<int>(std::lround(limit_c * 10.0));
+    return write_temperature_settings(10, {limit}, 16, {limit}, "Температурный останов");
+}
+
 DriverSample Plc200Driver::sample(double) {
+    std::lock_guard<std::mutex> io_lock(io_mutex_);
     DriverSample sample;
     sample.direction = Direction::Forward;
     sample.incline_percent = 0.0;
