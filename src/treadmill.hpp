@@ -170,7 +170,7 @@ public:
 private:
     void worker_loop();
     void tick(double dt_seconds);
-    void apply_interval_locked(std::size_t index);
+    CommandResult apply_interval_locked(std::size_t index);
     void stop_locked(const std::string& notice = {});
     void reset_session_locked(SessionKind kind, const std::string& program_id = {});
 
