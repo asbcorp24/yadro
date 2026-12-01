@@ -69,6 +69,11 @@ struct DriverSample {
     int plc_result{0};
     double drive_setpoint_rpm{0.0};
     int status_flags{0};
+    bool fan_settings_available{false};
+    double fan_on_c{0.0};
+    double fan_off_c{0.0};
+    bool temperature_stop_available{false};
+    double temperature_stop_c{0.0};
 };
 
 struct Telemetry {
@@ -103,6 +108,11 @@ struct Telemetry {
     int plc_result{0};
     double drive_setpoint_rpm{0.0};
     int drive_status_flags{0};
+    bool fan_settings_available{false};
+    double fan_on_c{0.0};
+    double fan_off_c{0.0};
+    bool temperature_stop_available{false};
+    double temperature_stop_c{0.0};
 };
 
 struct CommandResult {
