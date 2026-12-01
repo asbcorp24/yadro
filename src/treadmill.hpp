@@ -121,6 +121,12 @@ public:
     virtual CommandResult stop() = 0;
     virtual CommandResult emergency_stop() = 0;
     virtual CommandResult reset_emergency() = 0;
+    virtual CommandResult set_fan_thresholds(double on_c, double off_c) {
+        return {false, "Настройки вентилятора не поддерживаются этим драйвером"};
+    }
+    virtual CommandResult set_temperature_stop(double limit_c) {
+        return {false, "Температурная защита не поддерживается этим драйвером"};
+    }
     virtual DriverSample sample(double dt_seconds) = 0;
 };
 
@@ -165,6 +171,8 @@ public:
     void heartbeat();
     void set_heart_rate(int bpm);
     CommandResult update_limits(const Limits& limits);
+    CommandResult set_fan_thresholds(double on_c, double off_c);
+    CommandResult set_temperature_stop(double limit_c);
 
     [[nodiscard]] Telemetry telemetry() const;
     [[nodiscard]] Limits limits() const;
