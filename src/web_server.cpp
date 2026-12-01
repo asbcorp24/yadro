@@ -481,7 +481,7 @@ std::vector<Protocol> WebServer::load_profiles() const { return load_protocol_fi
 std::vector<Protocol> WebServer::load_user_protocols() const { return load_protocol_file(user_protocols_file_); }
 
 json WebServer::default_settings() const {
-    return {{"active_patient_id", ""}, {"limits", {{"max_speed_kmh", 20.0}, {"max_incline_percent", 25.0}, {"watchdog_seconds", 5.0}}},
+    return {{"active_patient_id", ""}, {"hardware", {{"plc200", {{"enabled", false}, {"host", "192.168.0.10"}, {"port", 502}, {"rpm_per_kmh", 71.53}}}}}, {"limits", {{"max_speed_kmh", 20.0}, {"max_incline_percent", 25.0}, {"watchdog_seconds", 5.0}}},
         {"motion", {{"acceleration_times_seconds", json::array({64.0,48.0,32.0,16.0,12.0,8.0,4.0})}, {"braking_times_seconds", json::array({64.0,48.0,32.0,16.0,12.0,8.0,4.0})}, {"acceleration_level", 4}, {"braking_level", 4}}},
         {"calibration", {{"incline_zero_offset_percent", 0.0}}}, {"units", {{"distance", "km"}, {"speed", "kmh"}, {"angle", "percent"}, {"energy", "kcal"}, {"power", "kw"}, {"aerobic", "ml_min_kg"}}},
         {"ui", {{"font_scale", 1.0}, {"high_contrast", false}, {"compact", false}}}, {"security", {{"pin_required", false}, {"operator_pin_sha256", ""}}},
