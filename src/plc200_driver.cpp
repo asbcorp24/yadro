@@ -356,7 +356,7 @@ CommandResult Plc200Driver::stop() {
 CommandResult Plc200Driver::emergency_stop() {
     const auto stop_result = stop();
     if (!stop_result.ok) return stop_result;
-    return fail("Передан штатный STOP. Это НЕ аварийный останов: при опасности нажмите физическую кнопку E-STOP.");
+    return ok("Передан штатный STOP. Это не E-STOP: при опасности нажмите физическую кнопку E-STOP.");
 }
 
 CommandResult Plc200Driver::reset_emergency() {
