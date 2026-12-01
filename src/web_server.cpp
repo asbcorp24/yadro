@@ -432,8 +432,10 @@ json WebServer::telemetry_json() const {
         {"drive_temperature_c", t.drive_temperature_c}, {"drive_fault_raw", t.drive_fault_raw},
         {"plc_phase", t.plc_phase}, {"plc_result", t.plc_result},
         {"drive_setpoint_rpm", t.drive_setpoint_rpm}, {"drive_status_flags", t.drive_status_flags},
-        {"fan_settings_available", t.fan_settings_available}, {"fan_on_c", t.fan_on_c}, {"fan_off_c", t.fan_off_c},
-        {"temperature_stop_available", t.temperature_stop_available}, {"temperature_stop_c", t.temperature_stop_c}};
+        {"fan_settings_available", t.fan_settings_available}, {"fan_thresholds_valid", t.fan_thresholds_valid},
+        {"fan_on_c", t.fan_on_c}, {"fan_off_c", t.fan_off_c},
+        {"temperature_stop_available", t.temperature_stop_available}, {"temperature_stop_valid", t.temperature_stop_valid},
+        {"temperature_stop_c", t.temperature_stop_c}};
 }
 
 json WebServer::protocol_json(const Protocol& protocol) const {
