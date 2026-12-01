@@ -19,6 +19,7 @@ struct Options {
     std::filesystem::path static_dir{"data/static"};
     double watchdog{5.0};
     std::string driver{"simulation"};
+    bool driver_explicit{false};
     std::string plc_host;
     int plc_port{502};
     double plc_rpm_per_kmh{71.53};
@@ -38,7 +39,7 @@ Options parse_args(int argc, char** argv) {
         else if (arg == "--static") options.static_dir = next();
         else if (arg == "--watchdog") options.watchdog = std::stod(next());
         else if (arg == "--no-watchdog") options.watchdog = 0.0;
-        else if (arg == "--driver") options.driver = next();
+        else if (arg == "--driver") { options.driver = next(); options.driver_explicit = true; }
         else if (arg == "--plc-host") options.plc_host = next();
         else if (arg == "--plc-port") options.plc_port = std::stoi(next());
         else if (arg == "--plc-rpm-per-kmh") options.plc_rpm_per_kmh = std::stod(next());
@@ -70,7 +71,7 @@ Options parse_args(int argc, char** argv) {
             const auto hardware = saved.value("hardware", nlohmann::json::object());
             const auto plc = hardware.value("plc200", nlohmann::json::object());
             if (plc.value("enabled", false)) {
-                if (options.driver == "simulation") options.driver = "plc200";
+                if (!options.driver_explicit) options.driver = "plc200";
                 if (options.plc_host.empty()) options.plc_host = plc.value("host", "192.168.0.10");
                 if (options.plc_port == 502) options.plc_port = plc.value("port", 502);
                 if (options.plc_rpm_per_kmh == 71.53) options.plc_rpm_per_kmh = plc.value("rpm_per_kmh", 71.53);
