@@ -455,11 +455,18 @@ DriverSample Plc200Driver::sample(double) {
         sample.status_flags = status.flags;
         sample.fan_settings_available = (status.flags & 0x40) != 0;
         if (sample.fan_settings_available) {
-            sample.fan_on_c = status.fan_on_tenths / 10.0;
-            sample.fan_off_c = status.fan_off_tenths / 10.0;
+            sample.fan_thresholds_valid = status.fan_on_tenths >= -2000 && status.fan_on_tenths <= 8500 &&
+                                          status.fan_off_tenths >= -2000 && status.fan_off_tenths <= 8500;
+            if (sample.fan_thresholds_valid) {
+                sample.fan_on_c = status.fan_on_tenths / 10.0;
+                sample.fan_off_c = status.fan_off_tenths / 10.0;
+            }
         }
         sample.temperature_stop_available = (status.flags & 0x80) != 0;
-        if (sample.temperature_stop_available) sample.temperature_stop_c = status.stop_tenths / 10.0;
+        if (sample.temperature_stop_available) {
+            sample.temperature_stop_valid = status.stop_tenths >= -2000 && status.stop_tenths <= 8500;
+            if (sample.temperature_stop_valid) sample.temperature_stop_c = status.stop_tenths / 10.0;
+        }
 
         const double rpm = static_cast<double>(status.rpm);
         sample.speed_kmh = rpm / rpm_per_kmh_;
