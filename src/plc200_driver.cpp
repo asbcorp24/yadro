@@ -369,12 +369,13 @@ CommandResult Plc200Driver::write_temperature_settings(
     std::uint16_t address, const std::vector<int>& values, std::uint16_t ack_index,
     const std::vector<int>& expected, const std::string& label) {
     try {
-        const auto initial = read_input_registers(0, 20);
+        auto initial = read_input_registers(0, 11);
         if (initial[0] != 0xd052 || initial[1] != 2)
             return fail("Для настройки температуры требуется PLC200 protocol v2");
         const int flags = initial[10];
         if ((address == 6 && !(flags & 0x40)) || (address == 10 && !(flags & 0x80)))
             return fail("Эта настройка не поддерживается текущей программой ПЛК. Обновите проект PLC200.");
+        initial = read_input_registers(0, static_cast<std::uint16_t>((flags & 0x80) ? 20 : 16));
         if (initial[2] != 0 || initial[5] != 0 || initial[6] != 0)
             return fail("Температурные уставки разрешено менять только при полностью остановленном полотне");
 
@@ -393,7 +394,7 @@ CommandResult Plc200Driver::write_temperature_settings(
 
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
         while (std::chrono::steady_clock::now() < deadline) {
-            const auto current = read_input_registers(0, 20);
+            const auto current = read_input_registers(0, static_cast<std::uint16_t>((flags & 0x80) ? 20 : 16));
             if (current[ack_index] == sequence) {
                 const bool accepted = current[ack_index + 1] == 1 &&
                     std::equal(expected.begin(), expected.end(),
