@@ -4,6 +4,8 @@
 
 #include <filesystem>
 #include <iostream>
+#include <fstream>
+#include <nlohmann/json.hpp>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -58,6 +60,23 @@ Options parse_args(int argc, char** argv) {
         }
     }
     if (options.port <= 0 || options.port > 65535) throw std::runtime_error("invalid port");
+    // Hardware settings saved from the touchscreen UI are loaded on process start.
+    // Explicit command-line arguments keep precedence.
+    const auto settings_path = options.data_dir / "settings.json";
+    if (std::filesystem::exists(settings_path)) {
+        std::ifstream input(settings_path);
+        if (input) {
+            nlohmann::json saved; input >> saved;
+            const auto hardware = saved.value("hardware", nlohmann::json::object());
+            const auto plc = hardware.value("plc200", nlohmann::json::object());
+            if (plc.value("enabled", false)) {
+                if (options.driver == "simulation") options.driver = "plc200";
+                if (options.plc_host.empty()) options.plc_host = plc.value("host", "192.168.0.10");
+                if (options.plc_port == 502) options.plc_port = plc.value("port", 502);
+                if (options.plc_rpm_per_kmh == 71.53) options.plc_rpm_per_kmh = plc.value("rpm_per_kmh", 71.53);
+            }
+        }
+    }
     if (options.plc_port <= 0 || options.plc_port > 65535) throw std::runtime_error("invalid PLC port");
     if (options.driver != "simulation" && options.driver != "plc200")
         throw std::runtime_error("unknown driver: " + options.driver);
