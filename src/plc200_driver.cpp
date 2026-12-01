@@ -364,6 +364,7 @@ DriverSample Plc200Driver::sample(double) {
     DriverSample sample;
     sample.direction = Direction::Forward;
     sample.incline_percent = 0.0;
+    sample.driver_name = "plc200";
     try {
         const auto status = read_status();
         last_status_ = status; have_status_ = true; last_error_.clear();
