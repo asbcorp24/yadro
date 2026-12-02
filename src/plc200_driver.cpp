@@ -312,10 +312,25 @@ CommandResult Plc200Driver::set_direction(Direction direction) {
 CommandResult Plc200Driver::start() {
     std::lock_guard<std::mutex> io_lock(io_mutex_);
     try {
-        const auto status = read_status();
+        auto status = read_status();
+        // Allow transient stale feedback to recover, without bypassing PLC interlocks.
+        const auto ready_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (status.protocol == 2 && status.phase == 0 && status.fault == 0 &&
+               status.frequency_raw == 0 && status.rpm == 0 &&
+               (status.flags & 0x09) == 0x09 && !(status.flags & 2) &&
+               std::chrono::steady_clock::now() < ready_deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            status = read_status();
+        }
         if (status.phase != 0 || status.protocol != 2 || (status.flags & 0x0b) != 0x0b ||
             status.fault != 0 || status.frequency_raw != 0 || status.rpm != 0) {
-            return fail("Пуск заблокирован: PLC200 не готов (требуется протокол 2, разрешение, свежая обратная связь и нулевые обороты)");
+            return fail("PLC200 не готов: протокол=" + std::to_string(status.protocol) +
+                        ", фаза=" + std::to_string(status.phase) +
+                        ", флаги=" + std::to_string(status.flags) +
+                        ", свежесть=" + std::to_string(bool(status.flags & 2)) +
+                        ", авария=" + std::to_string(status.fault) +
+                        ", обороты=" + std::to_string(status.rpm) +
+                        ", частота (0.01 Гц)=" + std::to_string(status.frequency_raw));
         }
         if (target_frequency_raw_ < 1 || target_frequency_raw_ > 5000)
             return fail("Уставка пуска вне диапазона 1..5000 (0.01 Гц)");
