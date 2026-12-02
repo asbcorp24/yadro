@@ -225,9 +225,9 @@ void Plc200Driver::write_single_register(std::uint16_t address, std::uint16_t va
 }
 
 void Plc200Driver::write_command(std::uint16_t operation, std::uint16_t frequency_raw,
-                                 std::uint16_t sequence) {
+                                 std::uint16_t sequence, bool reverse) {
     const std::array<std::uint16_t, 5> words{
-        operation, frequency_raw, 0, sequence, static_cast<std::uint16_t>(sequence ^ 0xffff)};
+        operation, frequency_raw, static_cast<std::uint16_t>((operation == 1 || operation == 4) && reverse), sequence, static_cast<std::uint16_t>(sequence ^ 0xffff)};
     std::vector<std::uint8_t> data;
     put_u16(data, 0); put_u16(data, 5); data.push_back(10);
     for (const auto word : words) put_u16(data, word);
@@ -259,6 +259,7 @@ std::string Plc200Driver::result_message(int result) {
         case 7: return "Частотник не подтвердил новую уставку";
         case 8: return "Останов по температуре Pt100";
         case 9: return "Останов из-за потери достоверных показаний Pt100";
+        case 10: return "Реверс отменён: направление не подтверждено";
         default: return {};
     }
 }
@@ -279,25 +280,36 @@ CommandResult Plc200Driver::set_incline(double percent) {
 }
 
 CommandResult Plc200Driver::set_direction(Direction direction) {
-    if (direction == Direction::Forward) return ok();
-    return fail("Реверс не реализован в протоколе PLC200 для этого пульта");
+    std::lock_guard<std::mutex> io_lock(io_mutex_);
+    try {
+        const auto status = read_status();
+        if (status.phase != 0 || (status.flags & 2) == 0 || status.rpm != 0 || status.frequency_raw != 0)
+            return fail("Для смены направления остановите полотно и дождитесь достоверных нулевых оборотов");
+        if (direction != Direction::Forward && (status.protocol != 2 || !(status.flags & 0x100)))
+            return fail("PLC200 не подтвердил поддержку обратного движения");
+        selected_direction_ = direction;
+        return ok();
+    } catch (const std::exception& e) { return fail(e.what()); }
 }
 
 CommandResult Plc200Driver::start() {
     std::lock_guard<std::mutex> io_lock(io_mutex_);
     try {
         const auto status = read_status();
-        if (status.protocol != 2 || (status.flags & 0x0b) != 0x0b ||
+        if (status.phase != 0 || status.protocol != 2 || (status.flags & 0x0b) != 0x0b ||
             status.fault != 0 || status.frequency_raw != 0 || status.rpm != 0) {
             return fail("Пуск заблокирован: PLC200 не готов (требуется протокол 2, разрешение, свежая обратная связь и нулевые обороты)");
         }
         if (target_frequency_raw_ < 1 || target_frequency_raw_ > 5000)
             return fail("Уставка пуска вне диапазона 1..5000 (0.01 Гц)");
+        const bool reverse = selected_direction_ != Direction::Forward;
+        if (reverse && !(status.flags & 0x100))
+            return fail("PLC200 не поддерживает обратное движение");
         write_heartbeat();
         std::this_thread::sleep_for(std::chrono::milliseconds(80));
         last_command_sequence_ = next_sequence(status.sequence);
         write_command(1, static_cast<std::uint16_t>(target_frequency_raw_),
-                      static_cast<std::uint16_t>(last_command_sequence_));
+                      static_cast<std::uint16_t>(last_command_sequence_), reverse);
         own_run_ = true;
         stop_requested_ = false;
 
@@ -305,7 +317,9 @@ CommandResult Plc200Driver::start() {
         while (std::chrono::steady_clock::now() < deadline) {
             const auto current = read_status();
             last_status_ = current; have_status_ = true;
-            if (current.phase == 7 && current.sequence == last_command_sequence_) {
+            if (current.phase == 7 && current.sequence == last_command_sequence_ &&
+                (current.flags & 2) && (!(status.flags & 0x100) ||
+                 ((current.flags & 0x800) && bool(current.flags & 0x1000) == reverse))) {
                 last_heartbeat_ = std::chrono::steady_clock::now();
                 return ok("ПЛК подтвердил пуск, привод в состоянии RUN");
             }
@@ -434,14 +448,16 @@ CommandResult Plc200Driver::set_temperature_stop(double limit_c) {
 DriverSample Plc200Driver::sample(double) {
     std::lock_guard<std::mutex> io_lock(io_mutex_);
     DriverSample sample;
-    sample.direction = Direction::Forward;
+    sample.direction = selected_direction_;
     sample.incline_percent = 0.0;
     sample.driver_name = "plc200";
     try {
         const auto status = read_status();
         last_status_ = status; have_status_ = true; last_error_.clear();
         sample.connected = true;
-        sample.ready = status.protocol == 2 && (status.flags & 0x0b) == 0x0b &&
+        if (status.phase != 0 && (status.flags & 0x802) == 0x802)
+            sample.direction = (status.flags & 0x1000) ? Direction::Reverse : Direction::Forward;
+        sample.ready = status.phase == 0 && status.protocol == 2 && (status.flags & 0x0b) == 0x0b &&
                        status.fault == 0 && status.frequency_raw == 0 && status.rpm == 0;
         sample.output_frequency_hz = status.frequency_raw / 100.0;
         sample.actual_motor_rpm = status.rpm;
@@ -483,7 +499,7 @@ DriverSample Plc200Driver::sample(double) {
             sample.state = MachineState::Stopping;
         } else if (status.phase == 0) {
             sample.state = MachineState::Stopped;
-            if (status.result >= 2 && status.result <= 9)
+            if (status.result >= 2 && status.result <= 10)
                 sample.fault = result_message(status.result);
             stop_requested_ = false;
             own_run_ = false;
