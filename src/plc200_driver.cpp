@@ -283,13 +283,30 @@ CommandResult Plc200Driver::set_direction(Direction direction) {
     std::lock_guard<std::mutex> io_lock(io_mutex_);
     try {
         const auto status = read_status();
+        if (status.phase == 7) {
+            if (!own_run_ || stop_requested_ || reversal_pending_ || status.sequence != last_command_sequence_ ||
+                status.protocol != 2 || status.fault != 0 || (status.flags & 0x0b) != 0x0b ||
+                (status.flags & 0xb00) != 0xb00 || (status.flags & 0x400))
+                return fail("Реверс недоступен: дождитесь подтверждения привода");
+            if (bool(status.flags & 0x1000) == (direction != Direction::Forward)) return ok();
+            last_command_sequence_ = next_sequence(status.sequence);
+            reversal_pending_ = true;
+            reversal_acknowledged_ = false;
+            reversal_direction_ = direction;
+            reversal_started_ = std::chrono::steady_clock::now();
+            write_command(4, 0, static_cast<std::uint16_t>(last_command_sequence_), direction != Direction::Forward);
+            return ok("Запрошен реверс под управлением PLC200");
+        }
         if (status.phase != 0 || (status.flags & 2) == 0 || status.rpm != 0 || status.frequency_raw != 0)
             return fail("Для смены направления остановите полотно и дождитесь достоверных нулевых оборотов");
         if (direction != Direction::Forward && (status.protocol != 2 || !(status.flags & 0x100)))
             return fail("PLC200 не подтвердил поддержку обратного движения");
         selected_direction_ = direction;
         return ok();
-    } catch (const std::exception& e) { return fail(e.what()); }
+    } catch (const std::exception& e) {
+        if (reversal_pending_) { own_run_ = false; reversal_pending_ = false; }
+        return fail(e.what());
+    }
 }
 
 CommandResult Plc200Driver::start() {
@@ -311,6 +328,7 @@ CommandResult Plc200Driver::start() {
         write_command(1, static_cast<std::uint16_t>(target_frequency_raw_),
                       static_cast<std::uint16_t>(last_command_sequence_), reverse);
         own_run_ = true;
+        reversal_pending_ = false;
         stop_requested_ = false;
 
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
@@ -351,6 +369,7 @@ CommandResult Plc200Driver::start() {
 
 CommandResult Plc200Driver::stop() {
     std::lock_guard<std::mutex> io_lock(io_mutex_);
+    reversal_pending_ = false;
     try {
         const auto status = read_status();
         if (status.phase == 0 && status.frequency_raw == 0 && status.rpm == 0) {
@@ -507,12 +526,34 @@ DriverSample Plc200Driver::sample(double) {
             sample.state = MachineState::Stopping;
         }
 
-        if (own_run_ && (status.phase == 7 || status.phase == 8 || status.phase == 9) &&
+        if (reversal_pending_) {
+            const auto elapsed = std::chrono::steady_clock::now() - reversal_started_;
+            if (status.sequence == last_command_sequence_) reversal_acknowledged_ = true;
+            if (reversal_acknowledged_ && status.phase == 7 && !(status.flags & 0x400) &&
+                (status.flags & 0x802) == 0x802 &&
+                bool(status.flags & 0x1000) == (reversal_direction_ != Direction::Forward)) {
+                selected_direction_ = reversal_direction_;
+                reversal_pending_ = false;
+            } else if (status.phase == 0 || status.phase == 10 || status.fault != 0 ||
+                       (status.flags & 0x0b) != 0x0b ||
+                       (reversal_acknowledged_ && status.result >= 2) ||
+                       (!reversal_acknowledged_ && elapsed >= std::chrono::seconds(2)) ||
+                       elapsed >= std::chrono::seconds(30)) {
+                last_command_sequence_ = next_sequence(last_command_sequence_);
+                write_command(2, 0, static_cast<std::uint16_t>(last_command_sequence_));
+                reversal_pending_ = false;
+                stop_requested_ = true;
+                own_run_ = false;
+                sample.state = MachineState::Fault;
+                sample.fault = "Реверс не подтверждён; запрошен STOP";
+            }
+        }
+        if (own_run_ && status.phase != 0 && status.phase != 10 &&
             std::chrono::steady_clock::now() - last_heartbeat_ >= std::chrono::milliseconds(300)) {
             write_heartbeat();
         }
 
-        if (own_run_ && !stop_requested_ && status.phase == 7 &&
+        if (own_run_ && !stop_requested_ && !reversal_pending_ && !(status.flags & 0x400) && status.phase == 7 &&
             status.sequence == last_command_sequence_ &&
             std::chrono::steady_clock::now() - target_changed_at_ >= std::chrono::milliseconds(250)) {
             if (target_frequency_raw_ == 0) {
@@ -528,6 +569,7 @@ DriverSample Plc200Driver::sample(double) {
     } catch (const std::exception& e) {
         close_socket();
         own_run_ = false;
+        reversal_pending_ = false;
         last_error_ = e.what();
         sample.state = MachineState::Fault;
         sample.connected = false;
