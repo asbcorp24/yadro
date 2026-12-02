@@ -58,7 +58,7 @@ private:
     std::vector<std::uint16_t> read_input_registers(std::uint16_t address, std::uint16_t count);
     Status read_status();
     void write_single_register(std::uint16_t address, std::uint16_t value);
-    void write_command(std::uint16_t operation, std::uint16_t frequency_raw, std::uint16_t sequence);
+    void write_command(std::uint16_t operation, std::uint16_t frequency_raw, std::uint16_t sequence, bool reverse = false);
     void write_heartbeat();
     static std::string result_message(int result);
     static int next_sequence(int sequence);
@@ -79,6 +79,7 @@ private:
     std::uint16_t heartbeat_{0};
     int last_command_sequence_{0};
     int target_frequency_raw_{0};
+    Direction selected_direction_{Direction::Forward};
     bool own_run_{false};
     bool stop_requested_{false};
     bool have_status_{false};
