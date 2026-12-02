@@ -313,12 +313,22 @@ CommandResult Plc200Driver::start() {
     std::lock_guard<std::mutex> io_lock(io_mutex_);
     try {
         auto status = read_status();
+        // Refresh the PC heartbeat before waiting for drive feedback.
+        // Never issue START while feedback is stale or the PLC is not idle.
+        if (status.protocol == 2 && status.phase == 0 && status.fault == 0 &&
+            (status.flags & 0x09) == 0x09 && status.rpm == 0 && status.frequency_raw == 0) {
+            write_heartbeat();
+            std::this_thread::sleep_for(std::chrono::milliseconds(80));
+            status = read_status();
+        }
         // Allow transient stale feedback to recover, without bypassing PLC interlocks.
         const auto ready_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
         while (status.protocol == 2 && status.phase == 0 && status.fault == 0 &&
                status.frequency_raw == 0 && status.rpm == 0 &&
                (status.flags & 0x09) == 0x09 && !(status.flags & 2) &&
                std::chrono::steady_clock::now() < ready_deadline) {
+            if (std::chrono::steady_clock::now() - last_heartbeat_ >= std::chrono::milliseconds(300))
+                write_heartbeat();
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
             status = read_status();
         }
