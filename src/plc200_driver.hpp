@@ -88,6 +88,10 @@ private:
     bool stop_requested_{false};
     bool have_status_{false};
     Status last_status_{};
+    std::chrono::steady_clock::time_point last_poll_{};
+    std::chrono::steady_clock::time_point last_log_{};
+    DriverSample cached_sample_{};
+    bool cached_sample_valid_{false};
     std::chrono::steady_clock::time_point last_heartbeat_{};
     std::chrono::steady_clock::time_point target_changed_at_{};
     std::string last_error_;
