@@ -80,6 +80,10 @@ private:
     int last_command_sequence_{0};
     int target_frequency_raw_{0};
     Direction selected_direction_{Direction::Forward};
+    bool reversal_pending_{false};
+    bool reversal_acknowledged_{false};
+    Direction reversal_direction_{Direction::Forward};
+    std::chrono::steady_clock::time_point reversal_started_{};
     bool own_run_{false};
     bool stop_requested_{false};
     bool have_status_{false};
