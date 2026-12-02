@@ -6,6 +6,10 @@
 #include <cstring>
 #include <stdexcept>
 #include <thread>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
+#include <ctime>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -46,6 +50,20 @@ std::uint16_t get_u16(const std::uint8_t* p) {
 }
 int signed_word(std::uint16_t value) {
     return value & 0x8000 ? static_cast<int>(value) - 0x10000 : static_cast<int>(value);
+}
+void log_event(const std::string& message) {
+    try {
+        std::ofstream out("events.log", std::ios::app);
+        const auto now = std::chrono::system_clock::now();
+        const auto t = std::chrono::system_clock::to_time_t(now);
+        std::tm tm{};
+#ifdef _WIN32
+        localtime_s(&tm, &t);
+#else
+        localtime_r(&t, &tm);
+#endif
+        out << std::put_time(&tm, "%Y-%m-%d %H:%M:%S") << " PLC200 " << message << '\n';
+    } catch (...) {}
 }
 CommandResult ok(std::string message = {}) { return {true, std::move(message)}; }
 CommandResult fail(std::string message) { return {false, std::move(message)}; }
@@ -101,6 +119,7 @@ bool Plc200Driver::connect_socket() {
     freeaddrinfo(addresses);
     if (connected == kInvalidSocket) throw std::runtime_error("Нет соединения с PLC200 " + host_ + ":" + service);
     socket_ = stored(connected);
+    log_event("Connected host=" + host_ + " port=" + service);
     return true;
 }
 
@@ -199,7 +218,7 @@ Plc200Driver::Status Plc200Driver::read_status() {
     if (expected != 11) words = read_input_registers(0, static_cast<std::uint16_t>(expected));
     Status s;
     s.protocol = words[1]; s.phase = words[2]; s.sequence = words[3]; s.result = words[4];
-    s.frequency_raw = words[5]; s.rpm = words[6]; s.current_a = words[7] / 10.0;
+    s.frequency_raw = signed_word(words[5]); s.rpm = words[6]; s.current_a = words[7] / 10.0;
     s.fault = words[8]; s.setpoint_raw = words[9]; s.flags = words[10];
     if (words.size() > 11 && words[11] != 0x7fff) {
         s.temperature_valid = true;
@@ -214,6 +233,21 @@ Plc200Driver::Status Plc200Driver::read_status() {
         s.temperature_reason = words[19];
     }
     if (s.phase > 12) throw std::runtime_error("Неизвестная фаза автомата PLC200: " + std::to_string(s.phase));
+    const auto now = std::chrono::steady_clock::now();
+    if (!have_status_ || s.flags != last_status_.flags || s.phase != last_status_.phase ||
+        s.sequence != last_status_.sequence || s.result != last_status_.result ||
+        now - last_log_ >= std::chrono::seconds(1)) {
+        std::ostringstream line;
+        line << "Telemetry protocol=" << s.protocol << " phase=" << s.phase
+             << " sequence=" << s.sequence << " result=" << s.result
+             << " frequency_hz=" << s.frequency_raw / 100.0 << " speed_rpm=" << s.rpm
+             << " current_a=" << s.current_a << " fault=" << s.fault
+             << " setpoint_hz=" << s.setpoint_raw / 100.0
+             << " rtu_fresh=" << bool(s.flags & 2) << " heartbeat_ok=" << bool(s.flags & 4)
+             << " flags=0x" << std::hex << s.flags;
+        log_event(line.str());
+        last_log_ = now;
+    }
     return s;
 }
 
@@ -226,6 +260,10 @@ void Plc200Driver::write_single_register(std::uint16_t address, std::uint16_t va
 
 void Plc200Driver::write_command(std::uint16_t operation, std::uint16_t frequency_raw,
                                  std::uint16_t sequence, bool reverse) {
+    cached_sample_valid_ = false;
+    log_event("Command operation=" + std::to_string(operation) +
+              " sequence=" + std::to_string(sequence) + " frequency_raw=" +
+              std::to_string(frequency_raw) + " reverse=" + std::to_string(reverse));
     const std::array<std::uint16_t, 5> words{
         operation, frequency_raw, static_cast<std::uint16_t>((operation == 1 || operation == 4) && reverse), sequence, static_cast<std::uint16_t>(sequence ^ 0xffff)};
     std::vector<std::uint8_t> data;
@@ -281,6 +319,7 @@ CommandResult Plc200Driver::set_incline(double percent) {
 
 CommandResult Plc200Driver::set_direction(Direction direction) {
     std::lock_guard<std::mutex> io_lock(io_mutex_);
+    cached_sample_valid_ = false;
     try {
         const auto status = read_status();
         if (status.phase == 7) {
@@ -491,6 +530,10 @@ CommandResult Plc200Driver::set_temperature_stop(double limit_c) {
 
 DriverSample Plc200Driver::sample(double) {
     std::lock_guard<std::mutex> io_lock(io_mutex_);
+    const auto poll_now = std::chrono::steady_clock::now();
+    if (cached_sample_valid_ && poll_now - last_poll_ < std::chrono::milliseconds(180))
+        return cached_sample_;
+    last_poll_ = poll_now;
     DriverSample sample;
     sample.direction = selected_direction_;
     sample.incline_percent = 0.0;
@@ -608,6 +651,9 @@ DriverSample Plc200Driver::sample(double) {
             sample.drive_fault_raw = last_status_.fault;
         }
     }
+    cached_sample_ = sample;
+    cached_sample_valid_ = true;
+    if (!sample.connected) log_event("Error: " + sample.fault);
     return sample;
 }
 
