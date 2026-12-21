@@ -107,6 +107,8 @@ html,body{height:100%;overflow:hidden}
 <div class="compact-row"><span>Скан №</span><strong id="sequenceState">0</strong></div>
 <div class="compact-row"><span>Возраст</span><strong id="ageState">—</strong></div>
 <div class="compact-row"><span>Геометрия</span><strong id="geometryState">—</strong></div>
+<div class="compact-row"><span>Автокоррекция</span><strong id="actuationState">—</strong></div>
+<div class="compact-row"><span>Целевая скорость</span><strong id="actuationSpeed">—</strong></div>
 </div>
 <div class="toolbar" style="margin-top:12px;display:grid">
 <button id="restartScan" class="btn primary">Перезапустить скан</button>
@@ -307,6 +309,7 @@ function render(t,c,points){
  $('endpoint').textContent=c?.ip?(c.ip+':'+(c.udp_port||'—')):'—';$('networkState').textContent=t.connected?'Есть':'Нет';
  $('scanState').textContent=t.scanning?'Идёт':'Нет';$('healthState').textContent=t.health||'—';$('pointsState').textContent=t.raw_point_count||0;
  $('sequenceState').textContent=t.scan_sequence||0;$('ageState').textContent=t.scan_age_ms>=0?Math.round(t.scan_age_ms)+' мс':'—';$('geometryState').textContent=t.geometry_configured?'Да':'Нет';
+ $('actuationState').textContent=t.actuation_applied?(t.actuation_reason||'Активна'):(t.actuation_reason||'Ожидание');$('actuationSpeed').textContent=Number(t.actuation_target_speed_kmh)>0?Number(t.actuation_target_speed_kmh).toFixed(2)+' км/ч':'—';
  $('sdkNotice').className=t.sdk_available?(t.error?'dangerbox':'okbox'):'notice';$('sdkNotice').textContent=t.error||((t.sdk_available?'SDK доступен':'SDK не включён'));
  $('safety').textContent=(t.safety_reason||'Нет данных');$('safety').style.color=t.safety_state==='critical'?'#ff6b6b':t.safety_state==='warning'?'#ffd166':'#b7ffd9';
  $('scanInfo').textContent='Сканов: '+(t.scan_sequence||0)+' · точек: '+(t.raw_point_count||0)+' · после фильтра: '+(t.filtered_point_count||0);
