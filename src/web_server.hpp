@@ -62,6 +62,7 @@ private:
     RplidarS2EConfig lidar_config_from_settings(const nlohmann::json& settings) const;
     nlohmann::json lidar_config_json(const RplidarS2EConfig& config) const;
     nlohmann::json lidar_telemetry_json() const;
+    void update_lidar_motor_control();
 
     void update_session_tracking(const Telemetry& telemetry);
     void begin_session_tracking(const Telemetry& telemetry);
@@ -71,6 +72,14 @@ private:
 
     TreadmillController& controller_;
     RplidarS2E lidar_;
+    mutable std::mutex lidar_control_mutex_;
+    std::uint64_t lidar_control_scan_sequence_{0};
+    std::chrono::steady_clock::time_point lidar_control_last_apply_{};
+    double lidar_control_base_speed_kmh_{0.0};
+    bool lidar_control_base_valid_{false};
+    bool lidar_control_applied_{false};
+    double lidar_control_target_speed_kmh_{0.0};
+    std::string lidar_control_reason_{"Автоуправление выключено"};
     std::filesystem::path data_dir_;
     std::filesystem::path static_dir_;
     std::filesystem::path profiles_file_;
