@@ -302,6 +302,7 @@ void WebServer::register_routes() {
     });
 
     server_.Get("/api/v1/lidar/status", [&](const httplib::Request&, httplib::Response& res) {
+        update_lidar_motor_control();
         json_response(res, 200, {
             {"ok", true},
             {"config", lidar_config_json(lidar_.config())},
@@ -345,6 +346,7 @@ void WebServer::register_routes() {
                 const auto result = apply_runtime_settings(settings); if (!result.ok) { json_response(res, 400, command_json(result)); return; }
             }
             if (patch.contains("lidar")) {
+                { std::lock_guard<std::mutex> guard(lidar_control_mutex_); lidar_control_base_valid_ = false; lidar_control_scan_sequence_ = 0; }
                 const auto cfg = lidar_config_from_settings(settings);
                 lidar_.configure(cfg);
                 if (cfg.enabled) lidar_.start(); else lidar_.stop();
@@ -548,6 +550,56 @@ json WebServer::lidar_config_json(const RplidarS2EConfig& c) const {
     };
 }
 
+void WebServer::update_lidar_motor_control() {
+    std::lock_guard<std::mutex> guard(lidar_control_mutex_);
+    const auto cfg = lidar_.config();
+    const auto lidar = lidar_.snapshot();
+    const auto drive = controller_.telemetry();
+    auto disable = [&](const std::string& reason) {
+        lidar_control_applied_ = false;
+        lidar_control_reason_ = reason;
+        if (!cfg.actuation_enabled) lidar_control_base_valid_ = false;
+    };
+    if (!cfg.actuation_enabled) { disable("Автоуправление выключено"); return; }
+    if (!cfg.enabled || !lidar.running || !lidar.connected || !lidar.scanning ||
+        lidar.scan_age_ms < 0.0 || lidar.scan_age_ms > cfg.scan_timeout_ms) {
+        disable("Нет свежего скана лидара"); return;
+    }
+    if (!cfg.geometry_configured || !lidar.geometry_configured || !lidar.metrics_valid ||
+        !lidar.left.valid || !lidar.right.valid || lidar.safety_state != "safe") {
+        disable("Нет достоверных измерений или зона безопасности не подтверждена"); return;
+    }
+    if (drive.driver_name != "plc200" || drive.state != MachineState::Running ||
+        drive.session != SessionKind::FreeRun || drive.direction != Direction::Forward) {
+        disable("Требуется работающий PLC200 в режиме свободного движения вперёд"); return;
+    }
+    if (lidar.scan_sequence == lidar_control_scan_sequence_) return;
+    lidar_control_scan_sequence_ = lidar.scan_sequence;
+    const auto now = std::chrono::steady_clock::now();
+    if (lidar_control_last_apply_ != std::chrono::steady_clock::time_point{} &&
+        now - lidar_control_last_apply_ < std::chrono::seconds(2)) return;
+    if (!lidar_control_base_valid_) {
+        lidar_control_base_speed_kmh_ = drive.target_speed_kmh;
+        lidar_control_base_valid_ = true;
+    }
+    // Bounded correction relative to the operator's baseline; never accumulates per scan.
+    const double correction = std::clamp(lidar.recommended_speed_delta_kmh, -0.5, 0.5);
+    const double target = std::clamp(lidar_control_base_speed_kmh_ + correction,
+                                     0.5, std::min(6.0, controller_.limits().max_speed_kmh));
+    if (std::abs(target - drive.target_speed_kmh) < 0.04) {
+        lidar_control_applied_ = true;
+        lidar_control_target_speed_kmh_ = drive.target_speed_kmh;
+        lidar_control_reason_ = "Скорость в целевом диапазоне";
+        lidar_control_last_apply_ = now;
+        return;
+    }
+    const auto result = controller_.set_targets(target, drive.target_incline_percent);
+    lidar_control_applied_ = result.ok;
+    lidar_control_target_speed_kmh_ = result.ok ? target : drive.target_speed_kmh;
+    lidar_control_reason_ = result.ok ? "Коррекция скорости применена" : result.message;
+    lidar_control_last_apply_ = now;
+}
+
 json WebServer::lidar_telemetry_json() const {
     const auto t = lidar_.snapshot();
     auto foot = [](const FootObservation& f) {
@@ -574,7 +626,9 @@ json WebServer::lidar_telemetry_json() const {
         {"safety_state", t.safety_state}, {"safety_reason", t.safety_reason},
         {"geometry_configured", t.geometry_configured}, {"metrics_valid", t.metrics_valid},
         {"recommended_speed_delta_kmh", t.recommended_speed_delta_kmh},
-        {"actuation_applied", false}
+        {"actuation_applied", lidar_control_applied_},
+        {"actuation_target_speed_kmh", lidar_control_target_speed_kmh_},
+        {"actuation_reason", lidar_control_reason_}
     };
 }
 
