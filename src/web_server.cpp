@@ -565,12 +565,14 @@ void WebServer::update_lidar_motor_control() {
         lidar.scan_age_ms < 0.0 || lidar.scan_age_ms > cfg.scan_timeout_ms) {
         disable("Нет свежего скана лидара"); return;
     }
+    if (cfg.target_step_length_m <= 0.0) { disable("Не задана целевая длина шага"); return; }
     if (!cfg.geometry_configured || !lidar.geometry_configured || !lidar.metrics_valid ||
         !lidar.left.valid || !lidar.right.valid || lidar.safety_state != "safe") {
         disable("Нет достоверных измерений или зона безопасности не подтверждена"); return;
     }
     if (drive.driver_name != "plc200" || drive.state != MachineState::Running ||
         drive.session != SessionKind::FreeRun || drive.direction != Direction::Forward) {
+        lidar_control_base_valid_ = false;
         disable("Требуется работающий PLC200 в режиме свободного движения вперёд"); return;
     }
     if (lidar.scan_sequence == lidar_control_scan_sequence_) return;
